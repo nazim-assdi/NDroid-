@@ -1,0 +1,6 @@
+{
+  "name": "N-Droid",
+  "description": "Open-source Windows app store with a native Fluent UI, package manager scripts, and a local install library.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

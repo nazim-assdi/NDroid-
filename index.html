@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>N-Droid — Open-Source Windows App Store</title>
+    <meta name="description" content="Open-source Windows app store with a native Fluent UI, package manager scripts, and a local install library." />
+    <meta property="og:title" content="N-Droid — Open-Source Windows App Store" />
+    <meta property="og:description" content="Open-source Windows app store with a native Fluent UI, package manager scripts, and a local install library." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('ndroid_state_v1');
+          var theme = raw ? JSON.parse(raw).preferences?.theme : 'light';
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (theme === 'dark' || (theme === 'system' && prefersDark)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F3F5F8] text-[#14181F] dark:bg-[#1C1E22] dark:text-[#F4F6F9] antialiased selection:bg-[#0067C0]/20 selection:text-[#004E8C] dark:selection:bg-[#60CDFF]/25 dark:selection:text-[#EAF8FF]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
