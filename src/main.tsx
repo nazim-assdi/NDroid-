@@ -21,7 +21,7 @@ if (typeof window !== 'undefined') {
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (!rawUrl.startsWith('/api/')) return originalFetch(input, init);
-    const base = resolveApiBase().replace(/\\/+$/, '');
+    const base = resolveApiBase().replace(/\/+$/, '');
     return originalFetch(base ? `${base}${rawUrl}` : rawUrl, init);
   }) as typeof window.fetch;
 }
