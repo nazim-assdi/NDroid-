@@ -6,7 +6,6 @@ import {
   Loader2,
   Pause,
   Play,
-  Play,
   RotateCcw,
   Trash2,
   X,

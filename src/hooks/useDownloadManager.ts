@@ -661,8 +661,9 @@ export function useDownloadManager(
       if (!target || !target.proxyUrl) return;
       chunksRef.current.delete(id);
       receivedRef.current.delete(id);
-      await removePartialFile(id);
-      void runStream(target, 0);
+      void removePartialFile(id).then(() => {
+        void runStream(target, 0);
+      });
     },
     [downloads, runStream]
   );
