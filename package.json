@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "test": "tsx --test src/utils/releaseUtils.test.ts src/utils/storeLogic.test.ts",
     "bundle:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=electron/server.bundle.mjs",
-    "build:windows": "npm run build && npm run bundle:server && electron-builder --win nsis --x64"
+    "build:windows": "npm run build && npm run bundle:server && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@capacitor/core": "^7.4.3",
@@ -59,14 +59,18 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "N-Droid-Setup-${version}-${arch}.${ext}"
+      "artifactName": "N-Droid-Setup-${version}-${arch}.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
     }
   }
 }
