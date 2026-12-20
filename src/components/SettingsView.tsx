@@ -79,7 +79,27 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* Package manager default */}
+        {/* Android / remote API backend */}
+      <section className="rounded-xl bg-white dark:bg-[#2B2F36] border border-[#E2E6EC] dark:border-white/[0.08] p-5 space-y-2">
+        <label htmlFor="ndroid-api-base" className="block font-display text-[15px] font-semibold text-[#14181F] dark:text-[#F4F6F9]">
+          Online API server (Android)
+        </label>
+        <p className="text-[13px] text-[#64748B] dark:text-[#8C96A5]">
+          The Android APK keeps its interface on-device. Enter the HTTPS address of your hosted N-Droid API server to enable repository search, release lookup, update checks, and downloads. Leave blank when using the Windows desktop app or local web server.
+        </p>
+        <input
+          id="ndroid-api-base"
+          type="url"
+          inputMode="url"
+          autoComplete="url"
+          value={preferences.apiBaseUrl}
+          onChange={(e) => onUpdatePreferences({ apiBaseUrl: e.target.value.trim() })}
+          placeholder="https://your-ndroid-api.example.com"
+          className="w-full h-10 px-3 rounded-md text-[13px] font-mono bg-white dark:bg-[#23262B] text-[#14181F] dark:text-[#F4F6F9] border border-[#D4DAE2] dark:border-white/[0.12] outline-none focus:border-[#0067C0] dark:focus:border-[#4CC2FF]"
+        />
+      </section>
+
+      {/* Package manager default */}
         <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-[15px] font-semibold text-[#14181F] dark:text-[#F4F6F9]">

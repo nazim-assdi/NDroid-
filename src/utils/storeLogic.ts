@@ -100,23 +100,38 @@ export interface CommandOptions {
   acceptAgreements: boolean;
 }
 
+const WINGET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const SCOOP_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?$/;
+const CHOCO_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+function safeScriptLabel(value: string): string {
+  return value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/[^A-Za-z0-9 ._()\-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Application';
+}
+
+function assertPackageId(value: string, pattern: RegExp, manager: string): string {
+  const id = value.trim();
+  if (!pattern.test(id)) throw new Error(`Unsafe or invalid ${manager} package identifier.`);
+  return id;
+}
+
 export function buildInstallCommand(app: StoreApp, options: CommandOptions): string {
   const { manager, scope, silent, acceptAgreements } = options;
 
   if (manager === 'scoop') {
-    const pkg = app.scoopPkg || app.id;
+    const pkg = assertPackageId(app.scoopPkg || app.id, SCOOP_ID_PATTERN, 'Scoop');
     const globalFlag = scope === 'machine' ? ' --global' : '';
     return `scoop install ${pkg}${globalFlag}`;
   }
 
   if (manager === 'choco') {
-    const pkg = app.chocoId || app.id;
+    const pkg = assertPackageId(app.chocoId || app.id, CHOCO_ID_PATTERN, 'Chocolatey');
     const yesFlag = acceptAgreements ? ' -y' : '';
     const silentFlag = silent ? ' --limit-output' : '';
     return `choco install ${pkg}${yesFlag}${silentFlag}`;
   }
 
-  const parts = ['winget', 'install', '--id', app.wingetId, '-e'];
+  const wingetId = assertPackageId(app.wingetId, WINGET_ID_PATTERN, 'WinGet');
+  const parts = ['winget', 'install', '--id', wingetId, '-e'];
   if (scope === 'user' || scope === 'machine') {
     parts.push('--scope', scope);
   }
@@ -158,7 +173,7 @@ export function buildBatchScript(
       'echo.',
     ];
     for (const [index, entry] of commands.entries()) {
-      lines.push(`echo [${index + 1}/${commands.length}] ${entry.name} (${entry.version})`);
+      lines.push(`echo [${index + 1}/${commands.length}] ${safeScriptLabel(entry.name)} (${safeScriptLabel(entry.version)})`);
       lines.push(entry.cmd);
       lines.push('');
     }
@@ -187,10 +202,10 @@ export function buildBatchScript(
 
   for (const [index, entry] of commands.entries()) {
     lines.push(
-      `Write-Host "[${index + 1}/${commands.length}] Installing ${entry.name} ${entry.version}..." -ForegroundColor Cyan`
+      `Write-Host "[${index + 1}/${commands.length}] Installing ${safeScriptLabel(entry.name)} ${safeScriptLabel(entry.version)}..." -ForegroundColor Cyan`
     );
     lines.push(entry.cmd);
-    lines.push(`if ($LASTEXITCODE -ne 0) { $failed += "${entry.name}" }`);
+    lines.push(`if ($LASTEXITCODE -ne 0) { $failed += "${safeScriptLabel(entry.name)}" }`);
     lines.push('');
   }
 
@@ -246,9 +261,15 @@ export function validateCustomApp(input: CustomAppInput): ValidationResult {
     errors.summary = 'Provide a short summary (at least 10 characters).';
   }
 
-  const wingetPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9][A-Za-z0-9._-]*$/;
+  const wingetPattern = WINGET_ID_PATTERN;
   if (!wingetPattern.test(input.wingetId.trim())) {
     errors.wingetId = 'Use a valid Winget ID format such as Publisher.AppName.';
+  }
+  if (input.scoopPkg?.trim() && !SCOOP_ID_PATTERN.test(input.scoopPkg.trim())) {
+    errors.scoopPkg = 'Use a safe Scoop package ID (letters, numbers, dots, dashes, underscores, and at most one bucket slash).';
+  }
+  if (input.chocoId?.trim() && !CHOCO_ID_PATTERN.test(input.chocoId.trim())) {
+    errors.chocoId = 'Use a safe Chocolatey package ID containing only letters, numbers, dots, dashes, and underscores.';
   }
 
   const versionPattern = /^\d+(\.\d+){0,3}([+-][A-Za-z0-9.-]+)?$/;

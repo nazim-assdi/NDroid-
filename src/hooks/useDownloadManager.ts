@@ -37,6 +37,40 @@ function loadHistory(): DownloadItem[] {
   }
 }
 
+type PartialFileWriter = {
+  write(data: Uint8Array): Promise<void>;
+  seek(position: number): Promise<void>;
+  truncate(size: number): Promise<void>;
+  close(): Promise<void>;
+};
+
+type PartialFileHandle = {
+  getFile(): Promise<File>;
+  createWritable(options?: { keepExistingData?: boolean }): Promise<PartialFileWriter>;
+};
+
+async function getPartialFileHandle(id: string, create = true): Promise<PartialFileHandle | null> {
+  try {
+    const storage = navigator.storage as StorageManager & { getDirectory?: () => Promise<any> };
+    if (!storage.getDirectory) return null;
+    const root = await storage.getDirectory();
+    return await root.getFileHandle(`ndroid-${id}.part`, { create }) as PartialFileHandle;
+  } catch {
+    return null;
+  }
+}
+
+async function removePartialFile(id: string): Promise<void> {
+  try {
+    const storage = navigator.storage as StorageManager & { getDirectory?: () => Promise<any> };
+    if (!storage.getDirectory) return;
+    const root = await storage.getDirectory();
+    await root.removeEntry(`ndroid-${id}.part`);
+  } catch {
+    // The file may not exist or OPFS may be unavailable.
+  }
+}
+
 function triggerBrowserSave(blobUrl: string, fileName: string) {
   const link = document.createElement('a');
   link.href = blobUrl;
@@ -47,8 +81,7 @@ function triggerBrowserSave(blobUrl: string, fileName: string) {
 }
 
 export function useDownloadManager(
-  onNotify: (text: string, tone?: 'success' | 'info') => void,
-  onCompleted?: (item: DownloadItem) => void
+  onNotify: (text: string, tone?: 'success' | 'info') => void
 ) {
   const [downloads, setDownloads] = useState<DownloadItem[]>(() => loadHistory());
 
@@ -56,13 +89,11 @@ export function useDownloadManager(
   const controllersRef = useRef<Map<string, AbortController>>(new Map());
   const chunksRef = useRef<Map<string, Uint8Array[]>>(new Map());
   const receivedRef = useRef<Map<string, number>>(new Map());
-  const onCompletedRef = useRef(onCompleted);
   const onNotifyRef = useRef(onNotify);
 
   useEffect(() => {
-    onCompletedRef.current = onCompleted;
     onNotifyRef.current = onNotify;
-  }, [onCompleted, onNotify]);
+  }, [onNotify]);
 
   // Persist download metadata (never blobs)
   useEffect(() => {
@@ -99,15 +130,26 @@ export function useDownloadManager(
       const controller = new AbortController();
       controllersRef.current.set(item.id, controller);
 
-      let chunks = resumeFromByte > 0 ? chunksRef.current.get(item.id) ?? [] : [];
-      let received = resumeFromByte > 0 ? receivedRef.current.get(item.id) ?? 0 : 0;
+      let chunks: Uint8Array[] = [];
+      let received = resumeFromByte > 0 ? resumeFromByte : 0;
+      const partialFile = await getPartialFileHandle(item.id, true);
+      let partialWriter: PartialFileWriter | null = null;
 
-      if (resumeFromByte === 0) {
-        chunks = [];
-        received = 0;
+      if (partialFile) {
+        if (resumeFromByte > 0) {
+          received = (await partialFile.getFile()).size;
+        } else {
+          const truncateWriter = await partialFile.createWritable({ keepExistingData: false });
+          await truncateWriter.close();
+          received = 0;
+        }
+      } else {
+        chunks = resumeFromByte > 0 ? chunksRef.current.get(item.id) ?? [] : [];
+        received = resumeFromByte > 0 ? receivedRef.current.get(item.id) ?? 0 : 0;
+        if (resumeFromByte === 0) chunks = [];
         chunksRef.current.set(item.id, chunks);
-        receivedRef.current.set(item.id, 0);
       }
+      receivedRef.current.set(item.id, received);
 
       patchItem(item.id, {
         status: 'downloading',
@@ -152,16 +194,32 @@ export function useDownloadManager(
             throw new Error('Browser streaming is unavailable for this response.');
           }
           const reader = response.body.getReader();
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (!value) continue;
-            chunks.push(value);
-            received += value.byteLength;
-            bytesSinceTick += value.byteLength;
-            receivedRef.current.set(item.id, received);
-            chunksRef.current.set(item.id, chunks);
-            updateProgress(false);
+          if (partialFile) {
+            partialWriter = await partialFile.createWritable({ keepExistingData: true });
+            await partialWriter.seek(received);
+          }
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!value) continue;
+              if (partialWriter) {
+                await partialWriter.write(value);
+              } else {
+                chunks.push(value);
+                chunksRef.current.set(item.id, chunks);
+              }
+              received += value.byteLength;
+              bytesSinceTick += value.byteLength;
+              receivedRef.current.set(item.id, received);
+              updateProgress(false);
+            }
+          } finally {
+            // Closing commits the last received bytes; interrupted transfers can resume after restart.
+            if (partialWriter) {
+              await partialWriter.close();
+              partialWriter = null;
+            }
           }
         };
 
@@ -248,9 +306,14 @@ export function useDownloadManager(
           // Upstream ignored Range header and sent full 200 OK body — stream it once and exit loop
           if (response.status === 200) {
             if (startByte > 0) {
-              chunks = [];
+              if (partialFile) {
+                const resetWriter = await partialFile.createWritable({ keepExistingData: false });
+                await resetWriter.close();
+              } else {
+                chunks = [];
+                chunksRef.current.set(item.id, chunks);
+              }
               received = 0;
-              chunksRef.current.set(item.id, chunks);
               receivedRef.current.set(item.id, 0);
             }
             patchItem(item.id, { totalBytes: total, supportsResume: false });
@@ -266,9 +329,15 @@ export function useDownloadManager(
             updateProgress(true);
           } catch (chunkErr) {
             if (controller.signal.aborted) return;
-            chunks = chunks.slice(0, chunkStartChunksLen);
+            if (partialFile) {
+              const rollbackWriter = await partialFile.createWritable({ keepExistingData: true });
+              await rollbackWriter.truncate(chunkStartReceived);
+              await rollbackWriter.close();
+            } else {
+              chunks = chunks.slice(0, chunkStartChunksLen);
+              chunksRef.current.set(item.id, chunks);
+            }
             received = chunkStartReceived;
-            chunksRef.current.set(item.id, chunks);
             receivedRef.current.set(item.id, received);
             if (chunkStreamFailures < MAX_CHUNK_RETRIES) {
               chunkStreamFailures += 1;
@@ -306,7 +375,9 @@ export function useDownloadManager(
           return;
         }
 
-        const blob = new Blob(chunks as BlobPart[], { type: 'application/octet-stream' });
+        const blob: Blob = partialFile
+          ? await partialFile.getFile()
+          : new Blob(chunks as BlobPart[], { type: 'application/octet-stream' });
         const objectUrl = URL.createObjectURL(blob);
 
         controllersRef.current.delete(item.id);
@@ -319,7 +390,7 @@ export function useDownloadManager(
           receivedBytes: received,
           totalBytes: Math.max(total, received),
           speedBps: 0,
-          etaText: item.isSourceArchive ? 'Archive ready' : 'Installed',
+          etaText: item.isSourceArchive ? 'Archive ready' : 'Installer ready',
           completedAt: Date.now(),
           objectUrl,
           supportsResume,
@@ -339,15 +410,14 @@ export function useDownloadManager(
         onNotifyRef.current(
           item.isSourceArchive
             ? `${item.appName} source archive (.zip) downloaded`
-            : `${item.appName} installer ready — run file to complete Windows setup`
+            : `${item.appName} installer downloaded — run it to complete Windows setup`
         );
-        if (!item.isSourceArchive) {
-          onCompletedRef.current?.(completedItem);
-        }
       } catch (err) {
-        if (controller.signal.aborted) {
-          return;
+        if (partialWriter) {
+          try { await partialWriter.close(); } catch { /* Keep the last committed part. */ }
+          partialWriter = null;
         }
+        if (controller.signal.aborted) return;
         controllersRef.current.delete(item.id);
         const msg = err instanceof Error ? err.message : 'Network error during download.';
         patchItem(item.id, {
@@ -529,9 +599,13 @@ export function useDownloadManager(
     (id: string) => {
       const target = downloads.find((d) => d.id === id);
       if (!target || !target.proxyUrl) return;
-      const hasChunks = chunksRef.current.has(id) && (receivedRef.current.get(id) ?? 0) > 0;
-      const offset = hasChunks ? receivedRef.current.get(id) ?? 0 : 0;
-      void runStream(target, offset);
+      void (async () => {
+        const partial = await getPartialFileHandle(id, false);
+        const diskOffset = partial ? (await partial.getFile()).size : 0;
+        const hasChunks = chunksRef.current.has(id) && (receivedRef.current.get(id) ?? 0) > 0;
+        const offset = diskOffset > 0 ? diskOffset : hasChunks ? receivedRef.current.get(id) ?? 0 : 0;
+        void runStream(target, offset);
+      })();
     },
     [downloads, runStream]
   );
@@ -545,6 +619,7 @@ export function useDownloadManager(
       }
       chunksRef.current.delete(id);
       receivedRef.current.delete(id);
+      void removePartialFile(id);
       patchItem(id, {
         status: 'canceled',
         speedBps: 0,
@@ -586,6 +661,7 @@ export function useDownloadManager(
       if (!target || !target.proxyUrl) return;
       chunksRef.current.delete(id);
       receivedRef.current.delete(id);
+      await removePartialFile(id);
       void runStream(target, 0);
     },
     [downloads, runStream]
@@ -614,6 +690,7 @@ export function useDownloadManager(
     }
     chunksRef.current.delete(id);
     receivedRef.current.delete(id);
+    void removePartialFile(id);
     setDownloads((prev) => {
       const target = prev.find((d) => d.id === id);
       if (target?.objectUrl) URL.revokeObjectURL(target.objectUrl);

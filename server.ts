@@ -609,10 +609,18 @@ async function fetchAllowedDownload(
   throw new Error('Too many redirects');
 }
 
-async function startServer() {
+export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '128kb' }));
+  app.use((req: Request, res: Response, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Range');
+    res.setHeader('Access-Control-Expose-Headers', 'Accept-Ranges,Content-Length,Content-Range,Content-Disposition');
+    if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+    next();
+  });
 
   // Search open-source repositories across GitHub and GitLab
   app.get('/api/github/search', async (req: Request, res: Response) => {
@@ -1293,30 +1301,39 @@ async function startServer() {
     }
   });
 
-  // Mount Vite middleware in dev or serve built dist/ in production
-  if (!isProduction) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distPath, 'index.html'));
-      });
-    }
-  }
-
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`N-Droid server running on http://localhost:${PORT}`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('Fatal server startup error:', err);
-  process.exit(1);
-});
+export async function startServer(options: { port?: number; host?: string; staticDir?: string } = {}) {
+  const app = createApp();
+  const port = options.port ?? PORT;
+  if (options.staticDir || isProduction) {
+    const distPath = options.staticDir ?? path.resolve(__dirname, 'dist');
+    if (fs.existsSync(distPath)) {
+      app.use(express.static(distPath));
+      app.get('*', (_req, res) => res.sendFile(path.join(distPath, 'index.html')));
+    }
+  } else {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
+    app.use(vite.middlewares);
+  }
+  const host = options.host ?? '0.0.0.0';
+  const server = app.listen(port, host);
+  await new Promise<void>((resolve, reject) => {
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+  const address = server.address();
+  const actualPort = address && typeof address === 'object' ? address.port : port;
+  console.log(`N-Droid server running on http://${host}:${actualPort}`);
+  return server;
+}
+
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : '';
+if (invokedPath === __filename && !process.env.VERCEL) {
+  void startServer().catch((err) => {
+    console.error('Fatal server startup error:', err);
+    process.exit(1);
+  });
+}

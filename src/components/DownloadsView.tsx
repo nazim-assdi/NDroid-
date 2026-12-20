@@ -6,6 +6,7 @@ import {
   Loader2,
   Pause,
   Play,
+  Play,
   RotateCcw,
   Trash2,
   X,
@@ -28,6 +29,7 @@ interface DownloadsViewProps {
   onResumeAll: () => void;
   onExploreOnline: () => void;
   onOpenApp: (appId: string) => void;
+  onOpenInstaller?: (fileName: string) => void;
 }
 
 export function DownloadsView({
@@ -44,6 +46,7 @@ export function DownloadsView({
   onResumeAll,
   onExploreOnline,
   onOpenApp,
+  onOpenInstaller,
 }: DownloadsViewProps) {
   const hasActive = downloads.some((d) => d.status === 'downloading');
   const hasPaused = downloads.some((d) => d.status === 'paused');
@@ -145,7 +148,7 @@ export function DownloadsView({
                 return item.isSourceArchive ? 'Preparing source archive…' : 'Preparing installer…';
               }
               if (item.status === 'completed') {
-                return item.isSourceArchive ? 'Source archive (.zip) downloaded' : 'Installed / Ready to run';
+                return item.isSourceArchive ? 'Source archive (.zip) downloaded' : 'Installer downloaded — not installed';
               }
               if (item.status === 'error' && item.errorMessage) return item.errorMessage;
               return item.status;
@@ -318,13 +321,23 @@ export function DownloadsView({
 
                     {item.status === 'completed' && (
                       <>
+                        {!item.isSourceArchive && onOpenInstaller && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenInstaller(item.fileName)}
+                            className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-semibold bg-[#0F7B0F]/[0.09] dark:bg-[#6CCB5F]/[0.14] text-[#0F7B0F] dark:text-[#6CCB5F] hover:bg-[#0F7B0F]/[0.16] whitespace-nowrap"
+                          >
+                            <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                            Run installer
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onSaveAgain(item.id)}
-                          className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium bg-[#0F7B0F]/[0.09] dark:bg-[#6CCB5F]/[0.14] text-[#0F7B0F] dark:text-[#6CCB5F] hover:bg-[#0F7B0F]/[0.16] whitespace-nowrap"
+                          className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium bg-[#EEF1F5] dark:bg-white/[0.08] text-[#14181F] dark:text-[#F4F6F9] hover:bg-[#E2E7EE] dark:hover:bg-white/[0.14] whitespace-nowrap"
                         >
                           <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                          Run / Save again
+                          Save again
                         </button>
                         <a
                           href={item.url}

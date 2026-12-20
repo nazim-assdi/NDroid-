@@ -13,7 +13,7 @@ import { ToastBar, type ToastMessage } from './components/ToastBar';
 import { TopBar } from './components/TopBar';
 import { useDownloadManager } from './hooks/useDownloadManager';
 import { useStoreState } from './hooks/useStoreState';
-import type { DownloadItem, PresetBundle, StoreApp } from './types/store';
+import type { PresetBundle, StoreApp } from './types/store';
 import type { OnlineRepoSummary } from './utils/releaseUtils';
 
 function repoToStoreApp(repo: OnlineRepoSummary): StoreApp {
@@ -113,14 +113,6 @@ export default function App() {
     }, 2800);
   }, []);
 
-  const handleDownloadCompleted = useCallback(
-    (item: DownloadItem) => {
-      // Automatically record downloaded version in local installed tracker
-      markAppVersionInstalled(item.appId, item.version);
-    },
-    [markAppVersionInstalled]
-  );
-
   const {
     downloads,
     activeCount: activeDownloadsCount,
@@ -136,7 +128,7 @@ export default function App() {
     clearCompleted,
     pauseAll,
     resumeAll,
-  } = useDownloadManager(notify, handleDownloadCompleted);
+  } = useDownloadManager(notify);
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
@@ -171,6 +163,17 @@ export default function App() {
     () => new Set(allApps.map((a) => a.repoUrl.toLowerCase())),
     [allApps]
   );
+
+  const handleOpenInstaller = useCallback(async (fileName: string) => {
+    const bridge = window.ndroidNative;
+    if (!bridge) return;
+    try {
+      const result = await bridge.openDownloadedInstaller(fileName);
+      notify(result.ok ? `Opened ${fileName}` : (result.error || 'Could not open the installer.'), result.ok ? 'success' : 'info');
+    } catch {
+      notify('Windows could not open this installer file.', 'info');
+    }
+  }, [notify]);
 
   const handleSearchChange = (q: string) => {
     setSearchQuery(q);
@@ -378,6 +381,7 @@ export default function App() {
             {currentRoute.name === 'downloads' && (
               <DownloadsView
                 downloads={downloads}
+                onOpenInstaller={typeof window !== 'undefined' && window.ndroidNative ? handleOpenInstaller : undefined}
                 onPause={pauseDownload}
                 onResume={resumeDownload}
                 onCancel={cancelDownload}

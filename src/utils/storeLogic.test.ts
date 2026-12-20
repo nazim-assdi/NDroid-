@@ -169,6 +169,23 @@ test('buildInstallCommand generates exact commands per package manager', () => {
   assert.equal(chocoCmd, 'choco install blender -y --limit-output');
 });
 
+test('package manager IDs reject shell metacharacters before command generation', () => {
+  const unsafe = { ...sampleApps[0], wingetId: 'Publisher.App & whoami' };
+  assert.throws(() => buildInstallCommand(unsafe, {
+    manager: 'winget', scope: 'user', silent: true, acceptAgreements: true,
+  }), /Unsafe or invalid WinGet/);
+
+  const badScoop = validateCustomApp({
+    name: 'Tool', publisher: 'Publisher', category: 'Utilities',
+    summary: 'A useful utility for Windows users.',
+    wingetId: 'Publisher.Tool', scoopPkg: 'tool; Remove-Item *', chocoId: 'tool',
+    license: 'MIT', version: '1.0.0', sizeMB: '1',
+    repoUrl: 'https://github.com/publisher/tool', portable: true,
+  });
+  assert.equal(badScoop.valid, false);
+  assert.ok(badScoop.errors.scoopPkg);
+});
+
 test('buildBatchScript outputs ps1, cmd, and oneliner formats', () => {
   const ps1 = buildBatchScript(sampleApps.slice(0, 2), 'ps1', {
     manager: 'winget',

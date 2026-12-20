@@ -28,16 +28,14 @@ const DEFAULT_PREFERENCES: StorePreferences = {
   acceptAgreements: true,
   catalogView: 'grid',
   autoCheckUpdates: true,
+  apiBaseUrl: '',
 };
 
 const DEFAULT_STATE: PersistedState = {
-  installedIds: ['7zip', 'powertoys'],
-  installedVersions: {
-    '7zip': '24.08',
-    powertoys: '0.86.0',
-  },
-  queueIds: ['localsend', 'vscodium'],
-  bookmarkIds: ['blender', 'keepassxc', 'obs-studio'],
+  installedIds: [],
+  installedVersions: {},
+  queueIds: [],
+  bookmarkIds: [],
   customApps: [],
   preferences: DEFAULT_PREFERENCES,
 };

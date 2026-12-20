@@ -99,6 +99,7 @@ export interface StorePreferences {
   acceptAgreements: boolean;
   catalogView: 'grid' | 'list';
   autoCheckUpdates: boolean;
+  apiBaseUrl: string;
 }
 
 export type DownloadStatus =
