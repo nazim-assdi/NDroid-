@@ -59,18 +59,14 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "N-Droid-Setup-${version}-${arch}.${ext}",
-      "icon": "build/icon.ico"
+      "artifactName": "N-Droid-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico"
+      "createStartMenuShortcut": true
     }
   }
 }
