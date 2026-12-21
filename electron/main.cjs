@@ -14,6 +14,14 @@ function cleanFileName(input) {
   return name.replace(/[\\\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 180);
 }
 
+function isSafePackageId(manager, value) {
+  const packageId = String(value || '').trim();
+  if (!packageId || packageId.includes('..')) return false;
+  if (manager === 'winget') return /^[A-Za-z0-9][A-Za-z0-9._+-]{0,255}$/.test(packageId) && !packageId.endsWith('.');
+  if (manager === 'scoop') return /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}(?:\/[A-Za-z0-9][A-Za-z0-9._+-]{0,127})?$/.test(packageId) && !packageId.endsWith('/') && !packageId.endsWith('.') && !packageId.includes('\\');
+  if (manager === 'choco') return /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(packageId) && !packageId.endsWith('.');
+  return false;
+}
 ipcMain.handle('ndroid:queue-auto-install', (event, rawName) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) {
     return { ok: false, error: 'Request did not come from the N-Droid window.' };
@@ -26,6 +34,60 @@ ipcMain.handle('ndroid:queue-auto-install', (event, rawName) => {
   return { ok: true };
 });
 
+ipcMain.handle('ndroid:install-app', async (event, input) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) {
+    return { ok: false, error: 'Request did not come from the N-Droid window.' };
+  }
+  if (process.platform !== 'win32') {
+    return { ok: false, error: 'Native package installation is available in the Windows desktop app only.' };
+  }
+
+  const manager = input && input.manager;
+  const packageId = String(input && input.packageId || '').trim();
+  if (!['winget', 'scoop', 'choco'].includes(manager)) {
+    return { ok: false, error: 'Unsupported package manager.' };
+  }
+  if (!isSafePackageId(manager, packageId)) {
+    return { ok: false, error: 'The ' + manager + ' package ID is missing or invalid. N-Droid will use a published Windows installer when available.' };
+  }
+
+  const scope = input && input.scope === 'machine' ? 'machine' : 'user';
+  const silent = Boolean(input && input.silent);
+  const acceptAgreements = input && input.acceptAgreements !== false;
+  let args;
+
+  if (manager === 'winget') {
+    args = ['install', '--id', packageId, '--exact', '--accept-source-agreements', '--disable-interactivity'];
+    if (acceptAgreements) args.push('--accept-package-agreements');
+    args.push('--scope', scope);
+    if (silent) args.push('--silent');
+  } else if (manager === 'scoop') {
+    args = ['install', packageId];
+    if (scope === 'machine') args.push('--global');
+  } else {
+    args = ['install', packageId, '--yes', '--no-progress'];
+    if (silent) args.push('--limit-output');
+  }
+
+  return new Promise((resolve) => {
+    execFile(manager, args, {
+      windowsHide: true,
+      timeout: 15 * 60 * 1000,
+      maxBuffer: 8 * 1024 * 1024,
+      encoding: 'utf8',
+    }, (error, stdout, stderr) => {
+      const output = [stdout, stderr].filter(Boolean).join('\n').trim();
+      if (error) {
+        const message = error.code === 'ENOENT'
+          ? manager + ' is not installed or is not available in PATH.'
+          : output || error.message || manager + ' could not install ' + packageId + '.';
+        resolve({ ok: false, error: message, output });
+        return;
+      }
+      resolve({ ok: true, output: output || packageId + ' installed successfully.' });
+    });
+  });
+});
 ipcMain.handle('ndroid:uninstall-app', async (event, input) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) {
     return { ok: false, error: 'Request did not come from the N-Droid window.' };
@@ -38,10 +100,7 @@ ipcMain.handle('ndroid:uninstall-app', async (event, input) => {
   if (!['winget', 'scoop', 'choco'].includes(manager)) {
     return { ok: false, error: 'Unsupported package manager.' };
   }
-  const validId = manager === 'scoop'
-    ? /^[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}$/.test(packageId) && !packageId.includes('..') && !packageId.includes('\\')
-    : /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/.test(packageId);
-  if (!validId) {
+  if (!isSafePackageId(manager, packageId)) {
     return { ok: false, error: 'The app does not have a valid package ID for this package manager.' };
   }
 
