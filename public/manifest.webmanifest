@@ -1,7 +1,25 @@
 {
-  "id": "/", "name": "N-Droid — Open-Source Windows App Store", "short_name": "N-Droid",
+  "id": "/",
+  "name": "N-Droid — Open-Source Windows App Store",
+  "short_name": "N-Droid",
   "description": "Discover open-source Windows apps, manage downloads, and build installation scripts.",
-  "start_url": "/", "scope": "/", "display": "standalone",
-  "background_color": "#1C1E22", "theme_color": "#1C1E22",
-  "icons": [{ "src": "/ndroid-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1C1E22",
+  "theme_color": "#1C1E22",
+  "icons": [
+    {
+      "src": "/ndroid-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ndroid-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }

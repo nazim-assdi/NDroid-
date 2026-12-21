@@ -4,7 +4,6 @@ import {
   Globe,
   Grid2x2,
   Home,
-  Layers,
   Menu,
   Moon,
   Settings,
@@ -85,12 +84,12 @@ export function SidebarNav({
         <div className={`flex items-center mb-3 ${narrow ? 'justify-center' : 'justify-between px-1'}`}>
           {!narrow && (
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-[7px] bg-[#0067C0] dark:bg-[#4CC2FF] flex items-center justify-center shrink-0">
-                <Layers className="w-4 h-4 text-white dark:text-[#0A1926]" aria-hidden="true" />
-              </div>
-              <span className="font-display text-[15px] font-bold tracking-tight text-[#14181F] dark:text-[#F4F6F9] whitespace-nowrap truncate">
-                N-Droid
-              </span>
+              <img src="/ndroid-icon.png" alt="" draggable={false} className="w-8 h-8 shrink-0 object-contain drop-shadow-sm" />
+              {!narrow && (
+                <span className="font-display text-[15px] font-bold tracking-tight text-[#14181F] dark:text-[#F4F6F9] whitespace-nowrap truncate">
+                  N-Droid
+                </span>
+              )}
             </div>
           )}
           {isDrawer ? (

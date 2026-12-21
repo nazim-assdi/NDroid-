@@ -12,7 +12,8 @@
     "lint": "tsc --noEmit",
     "test": "tsx --test src/utils/releaseUtils.test.ts src/utils/storeLogic.test.ts",
     "bundle:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=electron/server.bundle.mjs",
-    "build:windows": "npm run build && npm run bundle:server && electron-builder --win nsis --x64 --publish never"
+    "build:windows": "npm run build && npm run bundle:server && electron-builder --win nsis --x64 --publish never",
+    "prebuild": "node scripts/build-icons.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -35,7 +36,9 @@
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "@shockpkg/icon-encoder": "^3.2.3",
+    "sharp": "^0.35.6"
   },
   "description": "N-Droid open-source Windows software store and installer manager",
   "main": "electron/main.cjs",
@@ -56,7 +59,8 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "N-Droid-Setup-${version}-${arch}.${ext}"
+      "artifactName": "N-Droid-Setup-${version}-${arch}.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
