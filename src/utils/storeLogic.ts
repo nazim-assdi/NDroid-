@@ -101,7 +101,7 @@ export interface CommandOptions {
 }
 
 const WINGET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,255}$/;
-const SCOOP_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}(?:\\/[A-Za-z0-9][A-Za-z0-9._+-]{0,127})?$/;
+const SCOOP_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}(?:\/[A-Za-z0-9][A-Za-z0-9._+-]{0,127})?$/;
 const CHOCO_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 export function isValidPackageManagerId(manager: PackageManager, value: string | undefined | null): boolean {
@@ -176,7 +176,7 @@ export function buildBatchScript(
     const runnable = commands.map((entry) => entry.cmd).join(sep);
     if (!runnable) return '# No selected app has a valid package ID for this package manager.';
     return skipped.length
-      ? `# Skipped ${skipped.length} app(s) without a valid ${options.manager} package ID.\\n${runnable}`
+      ? `# Skipped ${skipped.length} app(s) without a valid ${options.manager} package ID.\n${runnable}`
       : runnable;
   }
 
@@ -284,14 +284,14 @@ export function validateCustomApp(input: CustomAppInput): ValidationResult {
     errors.summary = 'Provide a short summary (at least 10 characters).';
   }
 
-  const wingetPattern = WINGET_ID_PATTERN;
-  if (!wingetPattern.test(input.wingetId.trim())) {
+  if (!isValidPackageManagerId('winget', input.wingetId)) {
+    errors.wingetId = 'Use a valid Winget ID format such as Publisher.AppName.';
     errors.wingetId = 'Use a valid Winget ID format such as Publisher.AppName.';
   }
-  if (input.scoopPkg?.trim() && !SCOOP_ID_PATTERN.test(input.scoopPkg.trim())) {
+  if (input.scoopPkg?.trim() && !isValidPackageManagerId('scoop', input.scoopPkg)) {
     errors.scoopPkg = 'Use a safe Scoop package ID (letters, numbers, dots, dashes, underscores, and at most one bucket slash).';
   }
-  if (input.chocoId?.trim() && !CHOCO_ID_PATTERN.test(input.chocoId.trim())) {
+  if (input.chocoId?.trim() && !isValidPackageManagerId('choco', input.chocoId)) {
     errors.chocoId = 'Use a safe Chocolatey package ID containing only letters, numbers, dots, dashes, and underscores.';
   }
 
