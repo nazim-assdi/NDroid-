@@ -134,6 +134,7 @@ export function DownloadsView({
       ) : (
         <div className="space-y-3">
           {downloads.map((item) => {
+            const canLaunchInstaller = /\\.(exe|msi|msix|appx|msixbundle|appxbundle)$/i.test(item.fileName);
             const pct =
               item.status === 'completed' || item.status === 'installing'
                 ? 100
@@ -320,7 +321,7 @@ export function DownloadsView({
 
                     {item.status === 'completed' && (
                       <>
-                        {!item.isSourceArchive && onOpenInstaller && (
+                        {!item.isSourceArchive && canLaunchInstaller && onOpenInstaller && (
                           <button
                             type="button"
                             onClick={() => onOpenInstaller(item.fileName)}
