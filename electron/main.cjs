@@ -27,7 +27,7 @@ ipcMain.handle('ndroid:queue-auto-install', (event, rawName) => {
     return { ok: false, error: 'Request did not come from the N-Droid window.' };
   }
   const fileName = cleanFileName(rawName);
-  if (!fileName || fileName !== rawName || !/\.(exe|msi|msix|appx)$/i.test(fileName)) {
+  if (!fileName || fileName !== rawName || !/\.(exe|msi|msix|appx|msixbundle|appxbundle)$/i.test(fileName)) {
     return { ok: false, error: 'Only Windows installer files can be auto-started.' };
   }
   pendingAutoInstall.add(fileName.toLowerCase());
@@ -133,7 +133,7 @@ ipcMain.handle('ndroid:uninstall-app', async (event, input) => {
 ipcMain.handle('ndroid:open-installer', async (event, rawName) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) return { ok: false, error: 'Request did not come from the N-Droid window.' };
   const fileName = cleanFileName(rawName);
-  if (!fileName || fileName !== rawName || !/\.(exe|msi|msix|appx)$/i.test(fileName)) return { ok: false, error: 'Only downloaded Windows installer files can be opened.' };
+  if (!fileName || fileName !== rawName || !/\.(exe|msi|msix|appx|msixbundle|appxbundle)$/i.test(fileName)) return { ok: false, error: 'Only downloaded Windows installer files can be opened.' };
   const filePath = path.join(app.getPath('downloads'), fileName);
   if (!fs.existsSync(filePath)) return { ok: false, error: 'Installer file not found in Downloads. Save it again first.' };
   const error = await shell.openPath(filePath);
@@ -162,7 +162,7 @@ async function createMainWindow() {
     const savePath = path.join(app.getPath('downloads'), fileName);
     const shouldAutoInstall =
       pendingAutoInstall.delete(fileName.toLowerCase()) &&
-      /\.(exe|msi|msix|appx)$/i.test(fileName);
+      /\.(exe|msi|msix|appx|msixbundle|appxbundle)$/i.test(fileName);
 
     downloadItem.setSavePath(savePath);
     if (shouldAutoInstall) {
