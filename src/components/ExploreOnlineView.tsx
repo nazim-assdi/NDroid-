@@ -12,7 +12,7 @@ import {
   Search,
   Star,
 } from 'lucide-react';
-import { parseRepoFromUrl, type OnlineRepoSummary } from '../utils/releaseUtils';
+import { parseGitLabProjectPath, parseRepoFromUrl, type OnlineRepoSummary } from '../utils/releaseUtils';
 import { formatCount } from '../utils/storeLogic';
 
 interface ExploreOnlineViewProps {
@@ -39,11 +39,27 @@ const QUICK_TOPICS: Array<{ label: string; query: string; scope?: 'windows' | 'a
 type RepoSourceFilter = 'all' | 'github' | 'gitlab';
 type RepoScopeFilter = 'windows' | 'all';
 
-function parseDirectRepoInput(raw: string): { owner: string; repo: string } | null {
+type DirectRepoInput =
+  | { source: 'github'; owner: string; repo: string }
+  | { source: 'gitlab'; path: string };
+
+function parseDirectRepoInput(raw: string): DirectRepoInput | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    return parseRepoFromUrl(trimmed);
+  if (/^https?:\/\//i.test(trimmed)) {
+    const github = parseRepoFromUrl(trimmed);
+    if (github) return { source: 'github', ...github };
+    const gitlab = parseGitLabProjectPath(trimmed);
+    if (gitlab) return { source: 'gitlab', path: gitlab };
+    return null;
+  }
+  if (/^gitlab\.com\//i.test(trimmed)) {
+    const path = trimmed.replace(/^gitlab\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
+    const parts = path.split('/');
+    if (parts.length >= 2 && parts.length <= 12 && parts.every((part) => /^[A-Za-z0-9._-]+$/.test(part) && part !== '.' && part !== '..')) {
+      return { source: 'gitlab', path };
+    }
+    return null;
   }
   const clean = trimmed.replace(/^github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
   const parts = clean.split('/');
@@ -52,7 +68,7 @@ function parseDirectRepoInput(raw: string): { owner: string; repo: string } | nu
   const safeSegment = /^[A-Za-z0-9._-]+$/;
   if (!safeSegment.test(owner) || !safeSegment.test(repo)) return null;
   if (owner === '.' || owner === '..' || repo === '.' || repo === '..') return null;
-  return { owner, repo };
+  return { source: 'github', owner, repo };
 }
 
 export function ExploreOnlineView({
@@ -64,7 +80,7 @@ export function ExploreOnlineView({
 }: ExploreOnlineViewProps) {
   const [inputValue, setInputValue] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
-  const [source, setSource] = useState<RepoSourceFilter>('github');
+  const [source, setSource] = useState<RepoSourceFilter>('all');
   const [scope, setScope] = useState<RepoScopeFilter>('windows');
   const [sort, setSort] = useState<'stars' | 'updated'>('stars');
   const [page, setPage] = useState(1);
@@ -201,18 +217,20 @@ export function ExploreOnlineView({
     e.preventDefault();
     const parsed = parseDirectRepoInput(directInput);
     if (!parsed) {
-      setDirectError('Enter a valid GitHub repository like owner/repo or https://github.com/owner/repo.');
+      setDirectError('Enter owner/repo, a GitHub URL, or a GitLab URL with its full group/project path.')
       return;
     }
     setDirectLoading(true);
     setDirectError(null);
     try {
-      const resp = await fetch(
-        `/api/github/repo/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`
-      );
+      const lookupUrl = parsed.source === 'gitlab'
+        ? `/api/gitlab/project?path=${encodeURIComponent(parsed.path)}`
+        : `/api/github/repo/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`;
+      const resp = await fetch(lookupUrl);
       const data = (await resp.json()) as { repo?: OnlineRepoSummary; error?: string };
       if (!resp.ok || !data.repo) {
-        throw new Error(data.error || `Repository "${parsed.owner}/${parsed.repo}" not found.`);
+        const displayName = parsed.source === 'gitlab' ? parsed.path : `${parsed.owner}/${parsed.repo}`;
+        throw new Error(data.error || `Repository "${displayName}" not found.`);
       }
       setDirectInput('');
       onOpenOnlineRepo(data.repo);
@@ -236,7 +254,7 @@ export function ExploreOnlineView({
         </p>
       </div>
 
-      {/* Direct Add Any Public GitHub Repository */}
+      {/* Open any public GitHub or GitLab repository */}
       <form
         onSubmit={(e) => void handleDirectLookup(e)}
         className="rounded-xl bg-white dark:bg-[#2B2F36] border border-[#E2E6EC] dark:border-white/[0.08] p-4 space-y-2"
@@ -254,8 +272,8 @@ export function ExploreOnlineView({
                 setDirectInput(e.target.value);
                 if (directError) setDirectError(null);
               }}
-              placeholder="Paste any GitHub repo: owner/repo or https://github.com/owner/repo"
-              aria-label="Open any public GitHub repository by URL or owner/repo"
+              placeholder="GitHub owner/repo or GitHub / GitLab repository URL"
+              aria-label="Open any public GitHub or GitLab repository by URL or owner/repo"
               className="w-full h-9 pl-9 pr-3 rounded-md text-[13px] font-mono bg-[#F7F9FC] dark:bg-[#23262B] text-[#14181F] dark:text-[#F4F6F9] placeholder:font-sans placeholder:text-[#64748B] dark:placeholder:text-[#8C96A5] border border-[#D4DAE2] dark:border-white/[0.1] focus:outline-none focus:border-[#0067C0] dark:focus:border-[#60CDFF]"
             />
           </div>
@@ -284,7 +302,7 @@ export function ExploreOnlineView({
             type="search"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            placeholder="Search any public GitHub app (e.g. obsidian, zed, syncthing, mpv, tauri)"
+            placeholder="Search public apps across GitHub + GitLab (e.g. Blender, browser, terminal, notes)"
             aria-label="Search online repositories"
             className="w-full h-10 pl-9 pr-4 rounded-md text-[13.5px] bg-white dark:bg-[#2B2F36] text-[#14181F] dark:text-[#F4F6F9] placeholder:text-[#64748B] dark:placeholder:text-[#8C96A5] border border-[#D4DAE2] dark:border-white/[0.1] border-b-[#9AA5B4] dark:border-b-white/[0.22] focus:outline-none focus:border-[#0067C0] dark:focus:border-[#60CDFF]"
           />
@@ -298,7 +316,7 @@ export function ExploreOnlineView({
             className="h-10 px-3 rounded-md text-[13px] bg-white dark:bg-[#2B2F36] text-[#14181F] dark:text-[#F4F6F9] border border-[#D4DAE2] dark:border-white/[0.1]"
           >
             <option value="windows">Windows apps</option>
-            <option value="all">All public repos</option>
+            <option value="all">All public repositories</option>
           </select>
 
           <select
@@ -358,7 +376,7 @@ export function ExploreOnlineView({
         })}
       </div>
 
-      {/* Calm fallback/cache InfoBar when GitHub API rate limit is active */}
+      {/* Cache and upstream rate-limit information */}
       {!loading && notice && (
         <div
           role="status"
@@ -384,7 +402,8 @@ export function ExploreOnlineView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[12.5px] font-mono tabular-nums text-[#64748B] dark:text-[#8C96A5]">
             Showing {items.length} of {totalCount.toLocaleString()} public repositories
-            {scope === 'all' ? ' (all GitHub)' : ' (desktop / Windows)'}
+            {source === 'all' ? ' (GitHub + GitLab)' : source === 'github' ? ' (GitHub)' : ' (GitLab)'}
+            {scope === 'all' ? ' · all public projects' : ' · desktop / Windows apps'}
             {activeQuery ? ` for “${activeQuery}”` : ''}
           </p>
 
@@ -438,7 +457,7 @@ export function ExploreOnlineView({
             No matching repositories found
           </h2>
           <p className="text-[13.5px] text-[#64748B] dark:text-[#8C96A5] mt-1">
-            Try switching scope to “All public repos” or paste any exact owner/repo above.
+            Try “All public repositories”, change the source, or paste a GitHub / GitLab URL above.
           </p>
         </div>
       ) : (

@@ -5,9 +5,10 @@ N-Droid is a Windows software catalog and installer manager. It is delivered as 
 ## Features
 
 - Curated Windows software catalog, categories, search, app details, and local bookmarks.
-- Public GitHub and GitLab repository discovery and release inspection.
+- Live public GitHub and GitLab project discovery, combined search, pagination, and direct project import.
 - Windows installer/source archive downloads with progress, pause, resume, retry, and history.
 - Persistent partial download data in the browser Origin Private File System (OPFS) where supported.
+- Startup release checks for installed apps from GitHub and GitLab, with cached update badges and notifications.
 - WinGet, Scoop, and Chocolatey script generation with package-ID validation.
 - Installed-app tracking starts empty; finishing a download does not mark an app as installed.
 - Light, dark, and system themes.
@@ -50,4 +51,5 @@ Chromium browsers with OPFS support persist partial data on disk so interrupted 
 - Download URLs are limited to approved HTTPS hosts with validated redirect destinations.
 - Package IDs are checked before being placed into WinGet, Scoop, Chocolatey, PowerShell, or CMD commands.
 - Installer files are not launched automatically; the user must explicitly click **Run installer**.
+- Repository update checks run on app startup / foreground and are cached for six hours to respect upstream API limits. GitHub and GitLab public search is paginated; neither public API provides a single unbounded listing of every project.
 - The Windows installer is not code-signed, so Windows may show its standard unknown-publisher warning.

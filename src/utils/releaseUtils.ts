@@ -174,10 +174,14 @@ export function parseGitLabProjectPath(urlStr: string): string | null {
     if (parsed.hostname !== 'gitlab.com' && parsed.hostname !== 'www.gitlab.com') {
       return null;
     }
-    const parts = parsed.pathname.split('/').filter(Boolean);
-    if (parts.length < 2) return null;
+    const allParts = parsed.pathname.split('/').filter(Boolean);
+    const markerIndex = allParts.indexOf('-');
+    const parts = markerIndex >= 0 ? allParts.slice(0, markerIndex) : allParts;
+    if (parts.length < 2 || parts.length > 12) return null;
     const safeSegment = /^[A-Za-z0-9._-]+$/;
-    const cleanParts = parts.slice(0, 3).map((p) => p.replace(/\.git$/i, ''));
+    const cleanParts = parts.map((p, index) =>
+      index === parts.length - 1 ? p.replace(/\.git$/i, '') : p
+    );
     if (cleanParts.some((p) => !safeSegment.test(p) || p === '.' || p === '..')) {
       return null;
     }

@@ -13,8 +13,25 @@ import { ToastBar, type ToastMessage } from './components/ToastBar';
 import { TopBar } from './components/TopBar';
 import { useDownloadManager } from './hooks/useDownloadManager';
 import { useStoreState } from './hooks/useStoreState';
-import type { PresetBundle, StoreApp } from './types/store';
-import type { OnlineRepoSummary } from './utils/releaseUtils';
+import type { PresetBundle, StoreApp, UpdateInfo } from './types/store';
+import { parseGitLabProjectPath, parseRepoFromUrl, type OnlineRepoSummary } from './utils/releaseUtils';
+
+const REPOSITORY_UPDATE_STORAGE_KEY = 'ndroid_repository_updates_v1';
+const REPOSITORY_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+function readRepositoryUpdateCache(): { checkedAt: string; updates: Record<string, UpdateInfo> } {
+  try {
+    const raw = localStorage.getItem(REPOSITORY_UPDATE_STORAGE_KEY);
+    if (!raw) return { checkedAt: '', updates: {} };
+    const parsed = JSON.parse(raw) as { checkedAt?: string; updates?: Record<string, UpdateInfo> };
+    return {
+      checkedAt: typeof parsed.checkedAt === 'string' ? parsed.checkedAt : '',
+      updates: parsed.updates && typeof parsed.updates === 'object' ? parsed.updates : {},
+    };
+  } catch {
+    return { checkedAt: '', updates: {} };
+  }
+}
 
 function repoToStoreApp(repo: OnlineRepoSummary): StoreApp {
   const isGitLab = repo.source === 'gitlab';
@@ -98,6 +115,9 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [onlineCache, setOnlineCache] = useState<Record<string, StoreApp>>({});
+  const [repositoryUpdateCache, setRepositoryUpdateCache] = useState(readRepositoryUpdateCache);
+  const [checkingRepositoryUpdates, setCheckingRepositoryUpdates] = useState(false);
+  const repositoryUpdateCheckRef = useRef(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -163,6 +183,133 @@ export default function App() {
     () => new Set(allApps.map((a) => a.repoUrl.toLowerCase())),
     [allApps]
   );
+
+  const checkRepositoryUpdates = useCallback(async (silent = true, force = false) => {
+    if (repositoryUpdateCheckRef.current) return;
+    const previousCheckedAt = Date.parse(repositoryUpdateCache.checkedAt);
+    if (
+      !force &&
+      Number.isFinite(previousCheckedAt) &&
+      previousCheckedAt > 0 &&
+      Date.now() - previousCheckedAt < REPOSITORY_UPDATE_INTERVAL_MS
+    ) {
+      if (!silent) notify(`Repository checks were refreshed ${new Date(previousCheckedAt).toLocaleString()}.`, 'info');
+      return;
+    }
+
+    const payloadApps = installedIds
+      .map((id) => {
+        const app = allApps.find((item) => item.id === id);
+        if (!app) return null;
+        const github = parseRepoFromUrl(app.repoUrl);
+        const gitlab = parseGitLabProjectPath(app.repoUrl);
+        if (!github && !gitlab) return null;
+        return {
+          id: app.id,
+          owner: github?.owner ?? '',
+          repo: github?.repo ?? '',
+          repoUrl: app.repoUrl,
+          currentVersion: installedVersions[id] || app.version,
+        };
+      })
+      .filter((item) => item !== null);
+
+    if (payloadApps.length === 0) {
+      if (!silent) notify('No installed apps with a public GitHub / GitLab release source were found.', 'info');
+      return;
+    }
+
+    repositoryUpdateCheckRef.current = true;
+    setCheckingRepositoryUpdates(true);
+    try {
+      const resp = await fetch('/api/updates/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apps: payloadApps.slice(0, 80) }),
+        signal: AbortSignal.timeout(60000),
+      });
+      const data = (await resp.json()) as {
+        checkedAt?: string;
+        results?: Array<{
+          id: string;
+          latestVersion: string | null;
+          hasUpdate: boolean;
+          publishedAt: string | null;
+          releaseUrl: string | null;
+          recommendedAsset?: { name: string; browserDownloadUrl: string; size: number } | null;
+          error?: string;
+        }>;
+        error?: string;
+      };
+      if (!resp.ok) throw new Error(data.error || `Repository check failed (${resp.status}).`);
+
+      const checkedAt = data.checkedAt || new Date().toISOString();
+      const updates: Record<string, UpdateInfo> = {};
+      for (const result of data.results ?? []) {
+        updates[result.id] = {
+          id: result.id,
+          latestVersion: result.latestVersion,
+          hasUpdate: Boolean(result.hasUpdate),
+          publishedAt: result.publishedAt,
+          releaseUrl: result.releaseUrl,
+          recommendedAssetName: result.recommendedAsset?.name ?? null,
+          recommendedAssetUrl: result.recommendedAsset?.browserDownloadUrl ?? null,
+          recommendedAssetSize: result.recommendedAsset?.size ?? null,
+          checkedAt,
+          error: result.error,
+        };
+      }
+
+      const nextCache = { checkedAt, updates };
+      setRepositoryUpdateCache(nextCache);
+      try {
+        localStorage.setItem(REPOSITORY_UPDATE_STORAGE_KEY, JSON.stringify(nextCache));
+      } catch {
+        // Keep the live in-memory result if local storage is unavailable.
+      }
+
+      const updateCount = Object.values(updates).filter((item) => item.hasUpdate).length;
+      if (!silent) {
+        notify(
+          updateCount > 0
+            ? `${updateCount} app update${updateCount === 1 ? '' : 's'} available. Open Library to review.`
+            : 'All checked installed apps are up to date.',
+          updateCount > 0 ? 'success' : 'info'
+        );
+      } else if (updateCount > 0) {
+        notify(
+          `${updateCount} app update${updateCount === 1 ? '' : 's'} found from GitHub / GitLab. See Library.`,
+          'success'
+        );
+      }
+    } catch (error) {
+      if (!silent) {
+        notify(error instanceof Error ? error.message : 'Could not refresh public repository releases.', 'info');
+      }
+    } finally {
+      repositoryUpdateCheckRef.current = false;
+      setCheckingRepositoryUpdates(false);
+    }
+  }, [allApps, installedIds, installedVersions, notify, repositoryUpdateCache.checkedAt]);
+
+  useEffect(() => {
+    if (!preferences.autoCheckUpdates) return;
+    const maybeRefresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      void checkRepositoryUpdates(true, false);
+    };
+    maybeRefresh();
+    window.addEventListener('focus', maybeRefresh);
+    document.addEventListener('visibilitychange', maybeRefresh);
+    return () => {
+      window.removeEventListener('focus', maybeRefresh);
+      document.removeEventListener('visibilitychange', maybeRefresh);
+    };
+  }, [checkRepositoryUpdates, preferences.autoCheckUpdates]);
+
+  const repositoryUpdateCount = installedIds.filter(
+    (id) => repositoryUpdateCache.updates[id]?.hasUpdate
+  ).length;
 
   const handleOpenInstaller = useCallback(async (fileName: string) => {
     const bridge = window.ndroidNative;
@@ -335,6 +482,7 @@ export default function App() {
         mobileOpen={mobileMenuOpen}
         queueCount={queueIds.length}
         installedCount={installedIds.length}
+        updateCount={repositoryUpdateCount}
         activeDownloadsCount={activeDownloadsCount}
         theme={activeTheme}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
@@ -496,7 +644,10 @@ export default function App() {
                 installedVersions={installedVersions}
                 bookmarkIds={bookmarkIds}
                 queueIds={queueIds}
-                autoCheckUpdates={preferences.autoCheckUpdates}
+                repositoryUpdates={repositoryUpdateCache.updates}
+                checkingUpdates={checkingRepositoryUpdates}
+                updatesCheckedAt={repositoryUpdateCache.checkedAt}
+                onCheckUpdates={() => void checkRepositoryUpdates(false, true)}
                 packageManager={preferences.packageManager}
                 isNative={typeof window !== 'undefined' && Boolean(window.ndroidNative)}
                 onUninstallApp={handleUninstallApp}

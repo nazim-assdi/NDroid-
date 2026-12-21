@@ -225,7 +225,7 @@ export function SettingsView({
               Auto-check repository updates
             </h2>
             <p className="text-[13px] text-[#64748B] dark:text-[#8C96A5] mt-0.5">
-              Automatically inspect the latest GitHub release and Windows .exe installer whenever you open an app or your library.
+              Check installed apps against public GitHub and GitLab releases when N-Droid opens, when it returns to the foreground, and when you open an app. Background checks are cached for six hours.
             </p>
           </div>
           <button

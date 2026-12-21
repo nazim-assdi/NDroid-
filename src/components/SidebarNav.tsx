@@ -20,6 +20,7 @@ interface SidebarNavProps {
   mobileOpen: boolean;
   queueCount: number;
   installedCount: number;
+  updateCount: number;
   activeDownloadsCount: number;
   theme: ThemeMode;
   onToggleCollapse: () => void;
@@ -56,6 +57,7 @@ export function SidebarNav({
   mobileOpen,
   queueCount,
   installedCount,
+  updateCount,
   activeDownloadsCount,
   theme,
   onToggleCollapse,
@@ -121,9 +123,11 @@ export function SidebarNav({
                 ? activeDownloadsCount
                 : name === 'queue' && queueCount > 0
                   ? queueCount
-                  : name === 'library' && installedCount > 0
-                    ? installedCount
-                    : null;
+                  : name === 'library' && updateCount > 0
+                    ? updateCount
+                    : name === 'library' && installedCount > 0
+                      ? installedCount
+                      : null;
 
             return (
               <button

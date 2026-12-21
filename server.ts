@@ -467,25 +467,40 @@ async function fetchGitLabRelease(projectPath: string): Promise<GitHubReleaseInf
   return mapped;
 }
 
-async function searchGitLabProjects(rawQ: string, sortParam: string, pageNum: number): Promise<{ totalCount: number; items: OnlineRepoSummary[] }> {
-  const searchTerm = rawQ ? rawQ.slice(0, 100) : 'windows';
+async function searchGitLabProjects(
+  rawQ: string,
+  sortParam: string,
+  pageNum: number,
+  scopeParam: 'windows' | 'all' = 'windows'
+): Promise<{ totalCount: number; items: OnlineRepoSummary[] }> {
+  const normalizedQuery = rawQ
+    .replace(/\btopic:([A-Za-z0-9._-]+)/gi, '$1')
+    .replace(/\b(?:stars|forks|language|user|org):[^\s]+/gi, ' ')
+    .trim()
+    .slice(0, 100);
+  const searchTerm = scopeParam === 'windows'
+    ? (normalizedQuery ? `${normalizedQuery} windows` : 'windows desktop')
+    : normalizedQuery;
   const orderBy = sortParam === 'updated' ? 'last_activity_at' : 'star_count';
   const perPage = 10;
-  const apiUrl =
-    `https://gitlab.com/api/v4/projects?search=${encodeURIComponent(searchTerm)}` +
-    `&visibility=public&order_by=${orderBy}&sort=desc&per_page=${perPage}&page=${pageNum}&simple=false`;
-
+  const params = new URLSearchParams({
+    visibility: 'public',
+    order_by: orderBy,
+    sort: 'desc',
+    per_page: String(perPage),
+    page: String(pageNum),
+    simple: 'false',
+  });
+  if (searchTerm) params.set('search', searchTerm);
+  const apiUrl = `https://gitlab.com/api/v4/projects?${params.toString()}`;
   const resp = await fetch(apiUrl, {
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': 'N-Droid-Windows-Store/1.0',
-    },
-    signal: AbortSignal.timeout(7000),
+    headers: { Accept: 'application/json', 'User-Agent': 'N-Droid-Windows-Store/1.0' },
+    signal: AbortSignal.timeout(9000),
   });
 
   if (resp.status === 429) {
     throw Object.assign(
-      new Error('GitLab rate limit reached right now. Switch source to All sources or GitHub, or try again shortly.'),
+      new Error('GitLab rate limit reached right now. Switch source to GitHub or try again shortly.'),
       { statusCode: 429 }
     );
   }
@@ -499,32 +514,32 @@ async function searchGitLabProjects(rawQ: string, sortParam: string, pageNum: nu
     const pathWithNs = String(proj.path_with_namespace ?? '');
     const nsParts = pathWithNs.split('/');
     const repo = String(proj.path ?? nsParts[nsParts.length - 1] ?? '');
-    const owner = nsParts.length > 1 ? nsParts.slice(0, -1).join('/') : String(proj.namespace ?? '');
+    const owner = nsParts.length > 1 ? nsParts.slice(0, -1).join('/') : '';
+    const namespace = (proj.namespace ?? {}) as { avatar_url?: string };
+    const license = (proj.license ?? {}) as { key?: string; name?: string };
     return {
       id: `gl-${String(proj.id ?? pathWithNs)}`,
       source: 'gitlab',
       fullName: pathWithNs,
       owner,
       repo,
-      description: String(proj.description ?? 'Open-source repository on GitLab.'),
+      description: String(proj.description ?? 'Public repository on GitLab.'),
       stars: Number(proj.star_count ?? 0),
       forks: Number(proj.forks_count ?? 0),
       language: 'GitLab',
-      license: 'Open Source',
+      license: String(license.key ?? license.name ?? 'Open Source'),
       updatedAt: String(proj.last_activity_at ?? proj.created_at ?? '').slice(0, 10),
       htmlUrl: String(proj.web_url ?? ''),
-      homepage: '',
-      topics: Array.isArray(proj.topics) ? proj.topics.slice(0, 4).map((t) => String(t)) : [],
-      avatarUrl: String(proj.avatar_url ?? ''),
+      homepage: String(proj.web_url ?? ''),
+      topics: Array.isArray(proj.topics) ? proj.topics.slice(0, 6).map((t) => String(t)) : [],
+      avatarUrl: String(proj.avatar_url ?? namespace.avatar_url ?? ''),
     };
   });
-
-  return {
-    totalCount: Number.isFinite(totalHeader) && totalHeader > 0 ? totalHeader : items.length,
-    items,
-  };
+  const totalCount = Number.isFinite(totalHeader) && totalHeader > 0
+    ? totalHeader
+    : (pageNum - 1) * perPage + items.length + (items.length === perPage ? 1 : 0);
+  return { totalCount, items };
 }
-
 async function isVerifiedPublicMirrorUrl(rawUrl: string): Promise<boolean> {
   try {
     const parsed = new URL(rawUrl);
@@ -632,7 +647,7 @@ export function createApp() {
           ? req.query.source
           : 'all';
       const scopeParam = req.query.scope === 'all' ? 'all' : 'windows';
-      const pageNum = Math.min(Math.max(Number.parseInt(String(req.query.page ?? '1'), 10) || 1, 1), 33);
+      const pageNum = Math.min(Math.max(Number.parseInt(String(req.query.page ?? '1'), 10) || 1, 1), 42);
       const perPageGh = sourceParam === 'github' ? 30 : 24;
 
       // Default discovery targets real installable desktop/Windows apps rather than markdown lists
@@ -641,8 +656,8 @@ export function createApp() {
           ? rawQ.slice(0, 120)
           : `${rawQ.slice(0, 100)} windows`
         : scopeParam === 'all'
-          ? 'stars:>5000 fork:false'
-          : 'topic:windows-app stars:>50 fork:false';
+          ? 'is:public fork:false'
+          : 'windows desktop app stars:>10 fork:false';
 
       const cacheKey = `search:${sourceParam}:${scopeParam}:${sortParam}:${pageNum}:${queryText.toLowerCase()}`;
       const cached = getCached<{
@@ -789,7 +804,7 @@ export function createApp() {
 
       if (sourceParam === 'gitlab') {
         try {
-          const glResult = await searchGitLabProjects(rawQ, sortParam, pageNum);
+          const glResult = await searchGitLabProjects(rawQ, sortParam, pageNum, scopeParam);
           const payload = {
             ...glResult,
             page: pageNum,
@@ -948,6 +963,83 @@ export function createApp() {
       }
       console.error('GitHub repo lookup error:', err);
       res.status(502).json({ error: 'Unable to fetch repository metadata from GitHub.' });
+    }
+  });
+
+  // Look up a public GitLab project by its complete namespace/project path.
+  app.get('/api/gitlab/project', async (req: Request, res: Response) => {
+    const rawPath = String(req.query.path ?? '').trim().replace(/^\\/+|\\/+$/g, '');
+    const parts = rawPath.split('/');
+    if (
+      parts.length < 2 ||
+      parts.length > 12 ||
+      parts.some((part) => !SAFE_SEGMENT.test(part) || part === '.' || part === '..')
+    ) {
+      res.status(400).json({ error: 'Invalid GitLab project path.' });
+      return;
+    }
+    const projectPath = parts.join('/');
+    const cacheKey = `gitlab-project:${projectPath.toLowerCase()}`;
+    const cached = getCached<{ repo: OnlineRepoSummary }>(cacheKey);
+    if (cached) {
+      res.json(cached);
+      return;
+    }
+    try {
+      const apiUrl = `https://gitlab.com/api/v4/projects/${encodeURIComponent(projectPath)}`;
+      const upstream = await fetch(apiUrl, {
+        headers: { Accept: 'application/json', 'User-Agent': 'N-Droid-Windows-Store/1.0' },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (upstream.status === 404) {
+        res.status(404).json({ error: `Public GitLab project "${projectPath}" was not found.` });
+        return;
+      }
+      if (upstream.status === 429) {
+        res.status(429).json({ error: 'GitLab rate limit reached. Try again shortly.' });
+        return;
+      }
+      if (!upstream.ok) {
+        res.status(502).json({ error: `GitLab API returned HTTP ${upstream.status}.` });
+        return;
+      }
+      const data = (await upstream.json()) as Record<string, unknown>;
+      if (String(data.visibility ?? '') !== 'public') {
+        res.status(404).json({ error: 'Only public GitLab projects can be added to N-Droid.' });
+        return;
+      }
+      const namespace = (data.namespace ?? {}) as { full_path?: string; avatar_url?: string };
+      const license = (data.license ?? {}) as { key?: string; name?: string };
+      const fullName = String(data.path_with_namespace ?? projectPath);
+      const segments = fullName.split('/');
+      const summary: OnlineRepoSummary = {
+        id: `gl-${String(data.id ?? fullName)}`,
+        source: 'gitlab',
+        fullName,
+        owner: String(namespace.full_path ?? segments.slice(0, -1).join('/')),
+        repo: String(data.path ?? segments[segments.length - 1] ?? ''),
+        description: String(data.description ?? 'Public repository on GitLab.'),
+        stars: Number(data.star_count ?? 0),
+        forks: Number(data.forks_count ?? 0),
+        language: 'GitLab',
+        license: String(license.key ?? license.name ?? 'Open Source'),
+        updatedAt: String(data.last_activity_at ?? data.created_at ?? '').slice(0, 10),
+        htmlUrl: String(data.web_url ?? `https://gitlab.com/${projectPath}`),
+        homepage: String(data.web_url ?? ''),
+        topics: Array.isArray(data.topics) ? data.topics.slice(0, 6).map((t) => String(t)) : [],
+        avatarUrl: String(data.avatar_url ?? namespace.avatar_url ?? ''),
+      };
+      const payload = { repo: summary };
+      setCached(cacheKey, payload, 20 * 60 * 1000);
+      res.json(payload);
+    } catch (err) {
+      const stale = getStaleCached<{ repo: OnlineRepoSummary }>(cacheKey);
+      if (stale) {
+        res.json({ ...stale, stale: true });
+        return;
+      }
+      console.error('GitLab project lookup error:', err);
+      res.status(502).json({ error: 'Unable to fetch public GitLab project metadata.' });
     }
   });
 
@@ -1138,7 +1230,7 @@ export function createApp() {
     }
 
     const targets: UpdateTarget[] = rawApps
-      .slice(0, 24)
+      .slice(0, 80)
       .map((item: unknown): UpdateTarget => {
         const entry = item as Partial<UpdateTarget>;
         return {

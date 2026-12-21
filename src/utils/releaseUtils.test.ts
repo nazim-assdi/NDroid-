@@ -36,6 +36,17 @@ test('parseGitLabProjectPath extracts GitLab paths safely and rejects unsafe URL
   assert.equal(parseGitLabProjectPath('https://gitlab.com/../secret'), null);
 });
 
+test('parseGitLabProjectPath keeps nested subgroup paths and ignores release pages', () => {
+  assert.equal(
+    parseGitLabProjectPath('https://gitlab.com/group/subgroup/team/project/-/releases'),
+    'group/subgroup/team/project'
+  );
+  assert.equal(
+    parseGitLabProjectPath('https://gitlab.com/group/subgroup/project.git'),
+    'group/subgroup/project'
+  );
+});
+
 test('compareVersions compares semantic and calendar versions accurately', () => {
   assert.equal(compareVersions('v31.0.2', '31.0.1'), 1);
   assert.equal(compareVersions('1.96.2', 'v1.96.2'), 0);

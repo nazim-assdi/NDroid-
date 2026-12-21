@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   ArrowUpCircle,
@@ -18,7 +18,7 @@ import type {
   UpdateInfo,
   PackageManager,
 } from '../types/store';
-import { formatBytes, parseRepoFromUrl } from '../utils/releaseUtils';
+import { formatBytes } from '../utils/releaseUtils';
 import { formatSizeMB, validateCustomApp } from '../utils/storeLogic';
 import { AppGlyph } from './AppGlyph';
 
@@ -28,7 +28,10 @@ interface LibraryViewProps {
   installedVersions: Record<string, string>;
   bookmarkIds: string[];
   queueIds: string[];
-  autoCheckUpdates: boolean;
+  repositoryUpdates: Record<string, UpdateInfo>;
+  checkingUpdates: boolean;
+  updatesCheckedAt: string;
+  onCheckUpdates: () => void;
   packageManager: PackageManager;
   isNative: boolean;
   onUninstallApp: (app: StoreApp) => void;
@@ -73,7 +76,10 @@ export function LibraryView({
   installedVersions,
   bookmarkIds,
   queueIds,
-  autoCheckUpdates,
+  repositoryUpdates,
+  checkingUpdates,
+  updatesCheckedAt,
+  onCheckUpdates,
   packageManager,
   isNative,
   onUninstallApp,
@@ -91,8 +97,6 @@ export function LibraryView({
   const [form, setForm] = useState<CustomAppInput>(EMPTY_FORM);
   const [errors, setErrors] = useState<Partial<Record<keyof CustomAppInput, string>>>({});
 
-  const [checkingUpdates, setCheckingUpdates] = useState(false);
-  const [updatesMap, setUpdatesMap] = useState<Record<string, UpdateInfo>>({});
 
   const installedApps = useMemo(
     () =>
@@ -112,91 +116,7 @@ export function LibraryView({
 
   const customApps = useMemo(() => apps.filter((a) => a.isCustom), [apps]);
 
-  const checkInstalledUpdates = useCallback(
-    async (silent = false) => {
-      const payloadApps = installedApps
-        .map((app) => {
-          const parsed = parseRepoFromUrl(app.repoUrl);
-          if (!parsed) return null;
-          return {
-            id: app.id,
-            owner: parsed.owner,
-            repo: parsed.repo,
-            currentVersion: installedVersions[app.id] || app.version,
-          };
-        })
-        .filter(Boolean);
-
-      if (payloadApps.length === 0) {
-        if (!silent) onNotify('No GitHub-backed installed apps to check.', 'info');
-        return;
-      }
-
-      setCheckingUpdates(true);
-      try {
-        const resp = await fetch('/api/updates/check', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ apps: payloadApps }),
-        });
-        if (!resp.ok) throw new Error(`Update check failed (${resp.status})`);
-        const data = (await resp.json()) as {
-          checkedAt: string;
-          results: Array<{
-            id: string;
-            latestVersion: string | null;
-            hasUpdate: boolean;
-            publishedAt: string | null;
-            releaseUrl: string | null;
-            recommendedAsset?: { name: string; browserDownloadUrl: string; size: number } | null;
-            error?: string;
-          }>;
-        };
-
-        const nextMap: Record<string, UpdateInfo> = {};
-        let updateCount = 0;
-        for (const r of data.results) {
-          if (r.hasUpdate) updateCount += 1;
-          nextMap[r.id] = {
-            id: r.id,
-            latestVersion: r.latestVersion,
-            hasUpdate: r.hasUpdate,
-            publishedAt: r.publishedAt,
-            releaseUrl: r.releaseUrl,
-            recommendedAssetName: r.recommendedAsset?.name ?? null,
-            recommendedAssetUrl: r.recommendedAsset?.browserDownloadUrl ?? null,
-            recommendedAssetSize: r.recommendedAsset?.size ?? null,
-            checkedAt: data.checkedAt,
-            error: r.error,
-          };
-        }
-        setUpdatesMap(nextMap);
-
-        if (!silent) {
-          onNotify(
-            updateCount > 0
-              ? `${updateCount} ${updateCount === 1 ? 'update' : 'updates'} available`
-              : 'All installed apps are up to date',
-            updateCount > 0 ? 'success' : 'info'
-          );
-        }
-      } catch {
-        if (!silent) onNotify('Could not check GitHub updates right now.', 'info');
-      } finally {
-        setCheckingUpdates(false);
-      }
-    },
-    [installedApps, installedVersions, onNotify]
-  );
-
-  useEffect(() => {
-    if (autoCheckUpdates && installedApps.length > 0 && Object.keys(updatesMap).length === 0) {
-      void checkInstalledUpdates(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const availableUpdatesCount = Object.values(updatesMap).filter((u) => u.hasUpdate).length;
+  const availableUpdatesCount = installedIds.filter((id) => repositoryUpdates[id]?.hasUpdate).length;
 
   const activeList =
     tab === 'installed' ? installedApps : tab === 'saved' ? savedApps : customApps;
@@ -225,8 +145,9 @@ export function LibraryView({
           </h1>
           <p className="text-[13.5px] text-[#64748B] dark:text-[#8C96A5] mt-1">
             {availableUpdatesCount > 0
-              ? `${availableUpdatesCount} ${availableUpdatesCount === 1 ? 'update' : 'updates'} ready from GitHub Releases.`
-              : 'Track installed packages, auto-check updates, saved bookmarks, and custom entries.'}
+              ? `${availableUpdatesCount} ${availableUpdatesCount === 1 ? 'update' : 'updates'} ready from GitHub / GitLab Releases.`
+              : 'Track installed packages, automatic repository checks, saved bookmarks, and custom entries.'}
+            {updatesCheckedAt ? ` · Last checked ${new Date(updatesCheckedAt).toLocaleString()}` : ''}
           </p>
         </div>
 
@@ -234,7 +155,7 @@ export function LibraryView({
           <button
             type="button"
             disabled={checkingUpdates}
-            onClick={() => void checkInstalledUpdates(false)}
+            onClick={onCheckUpdates}
             className="h-9 px-3.5 rounded-md inline-flex items-center gap-2 text-[13px] font-medium bg-white dark:bg-[#2B2F36] border border-[#D4DAE2] dark:border-white/[0.12] text-[#14181F] dark:text-[#F4F6F9] hover:bg-[#F3F5F8] dark:hover:bg-[#323740] disabled:opacity-60 whitespace-nowrap"
           >
             <RefreshCw
@@ -500,7 +421,7 @@ export function LibraryView({
           {activeList.map((app) => {
             const isInstalled = installedIds.includes(app.id);
             const currentVer = installedVersions[app.id] || app.version;
-            const update = updatesMap[app.id];
+            const update = repositoryUpdates[app.id];
             const isSaved = bookmarkIds.includes(app.id);
             const isQueued = queueIds.includes(app.id);
             const uninstallPackageId = packageManager === 'winget' ? app.wingetId : packageManager === 'scoop' ? app.scoopPkg : app.chocoId;
