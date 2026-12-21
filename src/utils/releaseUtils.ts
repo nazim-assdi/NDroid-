@@ -268,7 +268,7 @@ export function classifyAsset(raw: {
   let kind: ReleaseAssetInfo['kind'] = 'other';
   if (lower.endsWith('.exe')) kind = 'exe';
   else if (lower.endsWith('.msi')) kind = 'msi';
-  else if (lower.endsWith('.msix') || lower.endsWith('.appx') || lower.endsWith('.msixbundle')) {
+  else if (lower.endsWith('.msix') || lower.endsWith('.appx') || lower.endsWith('.msixbundle') || lower.endsWith('.appxbundle')) {
     kind = 'msix';
   } else if (lower.endsWith('.zip')) kind = 'zip';
   else if (lower.endsWith('.7z')) kind = '7z';
