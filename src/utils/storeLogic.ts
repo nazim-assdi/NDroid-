@@ -100,9 +100,17 @@ export interface CommandOptions {
   acceptAgreements: boolean;
 }
 
-const WINGET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_+-]*\.[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
-const SCOOP_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?$/;
+const WINGET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,255}$/;
+const SCOOP_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}(?:\\/[A-Za-z0-9][A-Za-z0-9._+-]{0,127})?$/;
 const CHOCO_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+export function isValidPackageManagerId(manager: PackageManager, value: string | undefined | null): boolean {
+  const id = typeof value === 'string' ? value.trim() : '';
+  if (!id || id.includes('..')) return false;
+  if (manager === 'winget') return WINGET_ID_PATTERN.test(id) && !id.endsWith('.');
+  if (manager === 'scoop') return SCOOP_ID_PATTERN.test(id) && !id.endsWith('/') && !id.endsWith('.');
+  return CHOCO_ID_PATTERN.test(id) && !id.endsWith('.');
+}
 
 function safeScriptLabel(value: string): string {
   return value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/[^A-Za-z0-9 ._()\-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Application';
