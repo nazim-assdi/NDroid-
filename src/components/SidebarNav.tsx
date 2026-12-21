@@ -257,6 +257,14 @@ export function SidebarNav({
             />
             {!narrow && <span className="text-[13px] whitespace-nowrap">Settings</span>}
           </button>
+
+          <div
+            className={`pt-2 text-center text-[10px] tracking-wide text-[#8490A0] dark:text-[#7F8998] ${narrow ? 'px-0' : 'px-3 text-left'}`}
+            title="Developer: NTech"
+            aria-label="Developer: NTech"
+          >
+            {narrow ? 'NTech' : <>Developer: <span className="font-semibold text-[#64748B] dark:text-[#AAB4C2]">NTech</span></>}
+          </div>
         </div>
       </div>
     );
