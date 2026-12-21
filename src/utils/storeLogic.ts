@@ -107,7 +107,7 @@ const CHOCO_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 export function isValidPackageManagerId(manager: PackageManager, value: string | undefined | null): boolean {
   const id = typeof value === 'string' ? value.trim() : '';
   if (!id || id.includes('..')) return false;
-  if (manager === 'winget') return WINGET_ID_PATTERN.test(id) && !id.endsWith('.');
+  if (manager === 'winget') return id.includes('.') && WINGET_ID_PATTERN.test(id) && !id.endsWith('.');
   if (manager === 'scoop') return SCOOP_ID_PATTERN.test(id) && !id.endsWith('/') && !id.endsWith('.');
   return CHOCO_ID_PATTERN.test(id) && !id.endsWith('.');
 }
