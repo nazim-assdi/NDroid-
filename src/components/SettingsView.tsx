@@ -294,6 +294,16 @@ export function SettingsView({
           </button>
         )}
       </section>
+
+      {/* About / developer credit */}
+      <section className="rounded-xl bg-white dark:bg-[#2B2F36] border border-[#E2E6EC] dark:border-white/[0.08] p-5">
+        <h2 className="font-display text-[15px] font-semibold text-[#14181F] dark:text-[#F4F6F9]">
+          About N-Droid
+        </h2>
+        <p className="text-[13px] text-[#64748B] dark:text-[#8C96A5] mt-1">
+          Developer: <span className="font-semibold text-[#14181F] dark:text-[#F4F6F9]">NTech</span>
+        </p>
+      </section>
     </div>
   );
 }
