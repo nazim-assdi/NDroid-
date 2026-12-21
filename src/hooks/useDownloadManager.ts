@@ -412,7 +412,7 @@ export function useDownloadManager(
           autoInstallAfterDownload &&
           item.autoInstall === true &&
           !item.isSourceArchive &&
-          /\.(exe|msi|msix|appx)$/i.test(item.fileName);
+          /\.(exe|msi|msix|appx|msixbundle|appxbundle)$/i.test(item.fileName);
         let autoInstallQueued = false;
         if (shouldAutoInstall && window.ndroidNative) {
           try {
