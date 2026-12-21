@@ -968,7 +968,7 @@ export function createApp() {
 
   // Look up a public GitLab project by its complete namespace/project path.
   app.get('/api/gitlab/project', async (req: Request, res: Response) => {
-    const rawPath = String(req.query.path ?? '').trim().replace(/^\\/+|\\/+$/g, '');
+    const rawPath = String(req.query.path ?? '').trim().replace(/^\/+|\/+$/g, '');
     const parts = rawPath.split('/');
     if (
       parts.length < 2 ||
