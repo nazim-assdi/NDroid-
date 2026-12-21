@@ -128,7 +128,7 @@ export default function App() {
     clearCompleted,
     pauseAll,
     resumeAll,
-  } = useDownloadManager(notify);
+  } = useDownloadManager(notify, preferences.autoInstallAfterDownload);
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
@@ -174,6 +174,38 @@ export default function App() {
       notify('Windows could not open this installer file.', 'info');
     }
   }, [notify]);
+
+  const handleUninstallApp = useCallback(async (app: StoreApp) => {
+    const manager = preferences.packageManager;
+    const packageId =
+      manager === 'winget' ? app.wingetId :
+      manager === 'scoop' ? app.scoopPkg || '' :
+      app.chocoId || '';
+
+    if (!window.ndroidNative) {
+      notify('Uninstall is available in the Windows desktop EXE, not in a browser tab.', 'info');
+      return;
+    }
+    if (!packageId) {
+      notify(`No ${manager} package ID is configured for ${app.name}.`, 'info');
+      return;
+    }
+    if (!window.confirm(`Uninstall ${app.name} using ${manager}? Windows may request administrator approval.`)) {
+      return;
+    }
+
+    try {
+      const result = await window.ndroidNative.uninstallApp({ manager, packageId });
+      if (!result.ok) {
+        notify(result.error || `Could not uninstall ${app.name}.`, 'info');
+        return;
+      }
+      if (installedIds.includes(app.id)) toggleInstalled(app.id);
+      notify(`${app.name} uninstall command completed`);
+    } catch {
+      notify(`Could not run the ${manager} uninstaller for ${app.name}.`, 'info');
+    }
+  }, [installedIds, notify, preferences.packageManager, toggleInstalled]);
 
   const handleSearchChange = (q: string) => {
     setSearchQuery(q);
@@ -465,6 +497,9 @@ export default function App() {
                 bookmarkIds={bookmarkIds}
                 queueIds={queueIds}
                 autoCheckUpdates={preferences.autoCheckUpdates}
+                packageManager={preferences.packageManager}
+                isNative={typeof window !== 'undefined' && Boolean(window.ndroidNative)}
+                onUninstallApp={handleUninstallApp}
                 onOpenApp={openApp}
                 onToggleInstalled={handleToggleInstalled}
                 onToggleBookmark={handleToggleBookmark}

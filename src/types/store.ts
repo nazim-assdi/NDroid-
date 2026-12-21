@@ -99,6 +99,7 @@ export interface StorePreferences {
   acceptAgreements: boolean;
   catalogView: 'grid' | 'list';
   autoCheckUpdates: boolean;
+  autoInstallAfterDownload: boolean;
 }
 
 export type DownloadStatus =
@@ -133,6 +134,7 @@ export interface DownloadItem {
   isSourceArchive?: boolean;
   fallbackDownloadUrl?: string;
   fallbackFileName?: string;
+  autoInstall?: boolean;
 }
 
 export interface UpdateInfo {

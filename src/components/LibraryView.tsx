@@ -16,6 +16,7 @@ import type {
   CustomAppInput,
   StoreApp,
   UpdateInfo,
+  PackageManager,
 } from '../types/store';
 import { formatBytes, parseRepoFromUrl } from '../utils/releaseUtils';
 import { formatSizeMB, validateCustomApp } from '../utils/storeLogic';
@@ -28,6 +29,9 @@ interface LibraryViewProps {
   bookmarkIds: string[];
   queueIds: string[];
   autoCheckUpdates: boolean;
+  packageManager: PackageManager;
+  isNative: boolean;
+  onUninstallApp: (app: StoreApp) => void;
   onOpenApp: (appId: string) => void;
   onToggleInstalled: (appId: string, version?: string) => void;
   onToggleBookmark: (appId: string) => void;
@@ -43,6 +47,7 @@ interface LibraryViewProps {
     url: string;
     totalBytes: number;
     isUpdate?: boolean;
+    autoInstall?: boolean;
   }) => void;
   onNotify: (text: string, tone?: 'success' | 'info') => void;
 }
@@ -69,6 +74,9 @@ export function LibraryView({
   bookmarkIds,
   queueIds,
   autoCheckUpdates,
+  packageManager,
+  isNative,
+  onUninstallApp,
   onOpenApp,
   onToggleInstalled,
   onToggleBookmark,
@@ -463,6 +471,12 @@ export function LibraryView({
         ))}
       </div>
 
+      {tab === 'installed' && !isNative && (
+        <p className="text-[12px] text-[#64748B] dark:text-[#8C96A5]">
+          Web mode can track your library. Actual Windows uninstall controls are available in the N-Droid desktop app.
+        </p>
+      )}
+
       {/* App Rows */}
       {activeList.length === 0 ? (
         <div className="rounded-xl bg-white dark:bg-[#2B2F36] border border-[#E2E6EC] dark:border-white/[0.08] py-14 px-6 text-center">
@@ -489,6 +503,7 @@ export function LibraryView({
             const update = updatesMap[app.id];
             const isSaved = bookmarkIds.includes(app.id);
             const isQueued = queueIds.includes(app.id);
+            const uninstallPackageId = packageManager === 'winget' ? app.wingetId : packageManager === 'scoop' ? app.scoopPkg : app.chocoId;
 
             return (
               <div key={app.id} className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3.5">
@@ -530,6 +545,7 @@ export function LibraryView({
                           url: update.recommendedAssetUrl!,
                           totalBytes: update.recommendedAssetSize || 0,
                           isUpdate: true,
+                          autoInstall: true,
                         })
                       }
                       className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-semibold bg-[#0067C0] hover:bg-[#005A9E] text-white dark:bg-[#4CC2FF] dark:text-[#0A1926] whitespace-nowrap"
@@ -560,14 +576,26 @@ export function LibraryView({
                     </button>
                   )}
 
-                  {tab === 'installed' && (
+                  {tab === 'installed' && isNative && Boolean(uninstallPackageId) && (
+                    <button
+                      type="button"
+                      onClick={() => onUninstallApp(app)}
+                      className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#C42B1C] dark:text-[#FF99A4] bg-[#C42B1C]/[0.08] dark:bg-[#FF99A4]/[0.1] hover:bg-[#C42B1C]/[0.15]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Uninstall
+                    </button>
+                  )}
+
+                  {tab === 'installed' && (!isNative || !uninstallPackageId) && (
                     <button
                       type="button"
                       onClick={() => onToggleInstalled(app.id)}
-                      className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#0F7B0F] dark:text-[#6CCB5F] bg-[#0F7B0F]/[0.08] dark:bg-[#6CCB5F]/[0.12] hover:bg-[#0F7B0F]/[0.15]"
+                      title={!isNative ? 'This only removes the catalogue marker; use the Windows desktop app to uninstall software.' : 'No package ID is set for the selected package manager.'}
+                      className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#64748B] dark:text-[#B8C0CC] bg-[#EEF1F5] dark:bg-white/[0.08] hover:bg-[#E2E7EE] dark:hover:bg-white/[0.14]"
                     >
                       <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                      Remove
+                      Untrack
                     </button>
                   )}
 

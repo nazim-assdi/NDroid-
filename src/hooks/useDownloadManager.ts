@@ -14,6 +14,7 @@ interface StartDownloadInput {
   totalBytes: number;
   isUpdate?: boolean;
   isSourceArchive?: boolean;
+  autoInstall?: boolean;
 }
 
 function loadHistory(): DownloadItem[] {
@@ -81,7 +82,8 @@ function triggerBrowserSave(blobUrl: string, fileName: string) {
 }
 
 export function useDownloadManager(
-  onNotify: (text: string, tone?: 'success' | 'info') => void
+  onNotify: (text: string, tone?: 'success' | 'info') => void,
+  autoInstallAfterDownload = true
 ) {
   const [downloads, setDownloads] = useState<DownloadItem[]>(() => loadHistory());
 
@@ -406,11 +408,27 @@ export function useDownloadManager(
           objectUrl,
         });
 
+        const shouldAutoInstall =
+          autoInstallAfterDownload &&
+          item.autoInstall === true &&
+          !item.isSourceArchive &&
+          /\.(exe|msi|msix|appx)$/i.test(item.fileName);
+        let autoInstallQueued = false;
+        if (shouldAutoInstall && window.ndroidNative) {
+          try {
+            const prepared = await window.ndroidNative.queueAutoInstall(item.fileName);
+            autoInstallQueued = prepared.ok;
+          } catch {
+            autoInstallQueued = false;
+          }
+        }
         triggerBrowserSave(objectUrl, item.fileName);
         onNotifyRef.current(
           item.isSourceArchive
             ? `${item.appName} source archive (.zip) downloaded`
-            : `${item.appName} installer downloaded — run it to complete Windows setup`
+            : autoInstallQueued
+              ? `${item.appName} downloaded — Windows installer will start automatically`
+              : `${item.appName} installer downloaded — run it to complete Windows setup`
         );
       } catch (err) {
         if (partialWriter) {
@@ -429,7 +447,7 @@ export function useDownloadManager(
         onNotifyRef.current(`Download failed: ${item.fileName} — ${msg}`, 'info');
       }
     },
-    [patchItem]
+    [autoInstallAfterDownload, patchItem]
   );
 
   const startDownload = useCallback(
@@ -454,6 +472,7 @@ export function useDownloadManager(
         supportsResume: true,
         isUpdate: input.isUpdate,
         isSourceArchive: input.isSourceArchive,
+        autoInstall: input.autoInstall,
       };
 
       setDownloads((prev) => [item, ...prev]);
@@ -484,6 +503,7 @@ export function useDownloadManager(
         startedAt: Date.now(),
         supportsResume: true,
         isUpdate,
+        autoInstall: true,
       };
 
       const resolveController = new AbortController();
@@ -647,6 +667,7 @@ export function useDownloadManager(
         etaText: 'Connecting…',
         errorMessage: undefined,
         isSourceArchive: true,
+        autoInstall: false,
       };
       patchItem(id, updated);
       onNotifyRef.current(`Downloading source archive: ${fileName}`);

@@ -50,13 +50,15 @@
       "dist/**/*",
       "electron/**/*",
       "package.json",
-      "node_modules/**/*"
+      "node_modules/**/*",
+      "build/**/*"
     ],
     "win": {
       "target": [
         "nsis"
       ],
-      "artifactName": "N-Droid-Setup-${version}-${arch}.${ext}"
+      "artifactName": "N-Droid-Setup-${version}-${arch}.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,

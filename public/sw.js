@@ -1,5 +1,5 @@
-const CACHE_NAME = 'ndroid-shell-v1';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './ndroid-icon.svg'];
+const CACHE_NAME = 'ndroid-shell-v2';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './ndroid-icon.png'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });

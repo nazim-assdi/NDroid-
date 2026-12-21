@@ -1309,9 +1309,19 @@ export async function startServer(options: { port?: number; host?: string; stati
   const port = options.port ?? PORT;
   if (options.staticDir || isProduction) {
     const distPath = options.staticDir ?? path.resolve(__dirname, 'dist');
-    if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
-      app.get('*', (_req, res) => res.sendFile(path.join(distPath, 'index.html')));
+    const indexPath = path.join(distPath, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      app.use(express.static(distPath, { fallthrough: true, index: false }));
+      app.get('*', (req, res, next) => {
+        // Only serve the SPA shell for browser navigations, never for missing JS/CSS/images.
+        if (!req.accepts('html') || path.extname(req.path)) {
+          res.status(404).type('text/plain').send('Not found');
+          return;
+        }
+        res.sendFile(indexPath, (error) => {
+          if (error) next(error);
+        });
+      });
     }
   } else {
     const { createServer: createViteServer } = await import('vite');

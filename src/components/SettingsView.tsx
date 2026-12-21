@@ -188,6 +188,36 @@ export function SettingsView({
           </button>
         </div>
 
+        {/* Automatic Windows installer launch */}
+        <div className="p-5 flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-[15px] font-semibold text-[#14181F] dark:text-[#F4F6F9]">
+              Auto-start installer after download
+            </h2>
+            <p className="text-[13px] text-[#64748B] dark:text-[#8C96A5] mt-0.5">
+              In the Windows desktop app, automatically open downloaded EXE/MSI/MSIX installers. Windows may still ask for confirmation or administrator approval.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={preferences.autoInstallAfterDownload}
+            aria-label="Toggle automatic installer launch"
+            onClick={() => onUpdatePreferences({ autoInstallAfterDownload: !preferences.autoInstallAfterDownload })}
+            className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+              preferences.autoInstallAfterDownload
+                ? 'bg-[#0067C0] dark:bg-[#4CC2FF]'
+                : 'bg-[#CBD5E1] dark:bg-white/[0.18]'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white dark:bg-[#0F131A] shadow-xs transition-transform ${
+                preferences.autoInstallAfterDownload ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
         {/* Auto-check updates toggle */}
         <div className="p-5 flex items-center justify-between gap-4">
           <div>
