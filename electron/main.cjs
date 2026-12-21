@@ -93,7 +93,7 @@ async function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1440, height: 920, minWidth: 920, minHeight: 620,
     show: false, autoHideMenuBar: true, backgroundColor: '#1C1E22',
-    icon: path.join(app.getAppPath(), 'build', 'icon.ico'),
+    icon: path.join(app.getAppPath(), 'dist', 'ndroid-icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.cjs') },
   });
 
