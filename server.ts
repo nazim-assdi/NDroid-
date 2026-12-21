@@ -647,7 +647,7 @@ export function createApp() {
           ? req.query.source
           : 'all';
       const scopeParam = req.query.scope === 'all' ? 'all' : 'windows';
-      const pageNum = Math.min(Math.max(Number.parseInt(String(req.query.page ?? '1'), 10) || 1, 1), 42);
+      const pageNum = Math.min(Math.max(Number.parseInt(String(req.query.page ?? '1'), 10) || 1, 1), 5000);
       const perPageGh = sourceParam === 'github' ? 30 : 24;
 
       // Default discovery targets real installable desktop/Windows apps rather than markdown lists
