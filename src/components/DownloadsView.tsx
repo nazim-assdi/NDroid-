@@ -148,7 +148,10 @@ export function DownloadsView({
                 return item.isSourceArchive ? 'Preparing source archive…' : 'Preparing installer…';
               }
               if (item.status === 'completed') {
-                return item.isSourceArchive ? 'Source archive (.zip) downloaded' : 'Installer downloaded — not installed';
+                if (item.isSourceArchive) return 'Source archive (.zip) downloaded';
+                return canLaunchInstaller
+                  ? 'Installer downloaded — not installed'
+                  : 'Portable/archive downloaded — not an installer';
               }
               if (item.status === 'error' && item.errorMessage) return item.errorMessage;
               return item.status;
