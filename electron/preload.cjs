@@ -6,6 +6,9 @@ contextBridge.exposeInMainWorld('ndroidNative', Object.freeze({
   queueAutoInstall(fileName) {
     return ipcRenderer.invoke('ndroid:queue-auto-install', String(fileName));
   },
+  installApp(input) {
+    return ipcRenderer.invoke('ndroid:install-app', input);
+  },
   uninstallApp(input) {
     return ipcRenderer.invoke('ndroid:uninstall-app', input);
   },
