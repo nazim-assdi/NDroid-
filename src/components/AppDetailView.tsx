@@ -73,7 +73,7 @@ interface AppDetailViewProps {
     isUpdate?: boolean;
     isSourceArchive?: boolean;
   }) => void;
-  onInstallApp: (app: StoreApp, isUpdate?: boolean) => void;
+  onInstallApp: (app: StoreApp, isUpdate?: boolean, manager?: PackageManager) => Promise<void>;
   onPauseDownload: (id: string) => void;
   onResumeDownload: (id: string) => void;
   onCancelDownload: (id: string) => void;
@@ -116,6 +116,7 @@ export function AppDetailView({
 }: AppDetailViewProps) {
   const [manager, setManager] = useState<PackageManager>(preferences.packageManager);
   const [copied, setCopied] = useState(false);
+  const [installing, setInstalling] = useState(false);
 
   const [release, setRelease] = useState<GitHubReleaseInfo | null>(null);
   const [releaseLoading, setReleaseLoading] = useState(false);
@@ -241,6 +242,15 @@ export function AppDetailView({
     }
   };
 
+  const handleInstall = async (isUpdate = false) => {
+    setInstalling(true);
+    try {
+      await onInstallApp(app, isUpdate, manager);
+    } finally {
+      setInstalling(false);
+    }
+  };
+
   const startAssetDownload = (asset: ReleaseAssetInfo, isUpdate = false) => {
     onStartDownload({
       appId: app.id,
@@ -313,11 +323,12 @@ export function AppDetailView({
           {release.recommendedAsset ? (
             <button
               type="button"
-              onClick={() => startAssetDownload(release.recommendedAsset!, true)}
-              className="h-9 px-4 rounded-md inline-flex items-center gap-2 text-[13px] font-semibold bg-[#0067C0] hover:bg-[#005A9E] text-white dark:bg-[#4CC2FF] dark:hover:bg-[#60CDFF] dark:text-[#0A1926] whitespace-nowrap shrink-0 self-start sm:self-center"
+              onClick={() => void handleInstall(true)}
+              disabled={installing}
+              className="h-9 px-4 rounded-md inline-flex items-center gap-2 text-[13px] font-semibold bg-[#0067C0] hover:bg-[#005A9E] text-white dark:bg-[#4CC2FF] dark:hover:bg-[#60CDFF] dark:text-[#0A1926] whitespace-nowrap shrink-0 self-start sm:self-center disabled:opacity-60"
             >
-              <Download className="w-4 h-4" aria-hidden="true" />
-              Update ({formatBytes(release.recommendedAsset.size)})
+              {installing ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Download className="w-4 h-4" aria-hidden="true" />}
+              {installing ? 'Installing…' : 'Install update'}
             </button>
           ) : (
             <a
@@ -381,19 +392,12 @@ export function AppDetailView({
               {!activeDownload && (
                 <button
                   type="button"
-                  onClick={() =>
-                    release?.recommendedAsset
-                      ? startAssetDownload(release.recommendedAsset, hasUpdate)
-                      : onInstallApp(app, hasUpdate)
-                  }
-                  className="h-10 px-5 rounded-md inline-flex items-center gap-2 text-[13.5px] font-semibold bg-[#0067C0] hover:bg-[#005A9E] text-white dark:bg-[#4CC2FF] dark:hover:bg-[#60CDFF] dark:text-[#0A1926] transition-colors whitespace-nowrap shrink-0"
+                  onClick={() => void handleInstall(hasUpdate)}
+                  disabled={installing}
+                  className="h-10 px-5 rounded-md inline-flex items-center gap-2 text-[13.5px] font-semibold bg-[#0067C0] hover:bg-[#005A9E] text-white dark:bg-[#4CC2FF] dark:hover:bg-[#60CDFF] dark:text-[#0A1926] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
                 >
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  {release?.recommendedAsset && release.recommendedAsset.size > 0
-                    ? `Install (${formatBytes(release.recommendedAsset.size)})`
-                    : installed
-                      ? 'Reinstall'
-                      : 'Install'}
+                  {installing ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Download className="w-4 h-4" aria-hidden="true" />}
+                  {installing ? 'Installing…' : hasUpdate ? 'Install update' : installed ? 'Reinstall' : 'Install'}
                 </button>
               )}
 
