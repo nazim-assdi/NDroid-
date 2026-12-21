@@ -211,16 +211,26 @@ export function AppDetailView({
     hasBaselineVersion &&
     compareVersions(release!.version, currentVersionBaseline) > 0;
 
-  const installCommand = buildInstallCommand(app, {
-    manager,
-    scope: preferences.installScope,
-    silent: preferences.silentInstall,
-    acceptAgreements: preferences.acceptAgreements,
-  });
+  let installCommand = '';
+  let installCommandError = '';
+  try {
+    installCommand = buildInstallCommand(app, {
+      manager,
+      scope: preferences.installScope,
+      silent: preferences.silentInstall,
+      acceptAgreements: preferences.acceptAgreements,
+    });
+  } catch (error) {
+    installCommandError = error instanceof Error ? error.message : 'This package manager command is unavailable for this app.';
+  }
 
   const related = getRelatedApps(app, allApps, 4);
 
   const handleCopy = async () => {
+    if (!installCommand) {
+      onNotify(installCommandError || `No ${manager} package ID is configured for ${app.name}.`, 'info');
+      return;
+    }
     try {
       await navigator.clipboard.writeText(installCommand);
       setCopied(true);
@@ -612,14 +622,21 @@ export function AppDetailView({
             </div>
 
             <div className="flex items-center gap-2 rounded-lg bg-[#161920] border border-white/[0.08] pl-4 pr-2 py-2">
-              <code className="flex-1 min-w-0 font-mono text-[13px] text-[#E6EDF5] overflow-x-auto whitespace-nowrap no-scrollbar">
-                {installCommand}
-              </code>
+              {installCommand ? (
+                <code className="flex-1 min-w-0 font-mono text-[13px] text-[#E6EDF5] overflow-x-auto whitespace-nowrap no-scrollbar">
+                  {installCommand}
+                </code>
+              ) : (
+                <p className="flex-1 min-w-0 text-[12px] leading-5 text-[#D7B98B]">
+                  {manager} package ID is not configured for this repository. Use the official download or release assets below.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={handleCopy}
+                disabled={!installCommand}
                 aria-label="Copy install command"
-                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium bg-white/[0.1] hover:bg-white/[0.18] text-white transition-colors whitespace-nowrap shrink-0"
+                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium bg-white/[0.1] hover:bg-white/[0.18] disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors whitespace-nowrap shrink-0"
               >
                 {copied ? (
                   <>

@@ -169,6 +169,34 @@ test('buildInstallCommand generates exact commands per package manager', () => {
   assert.equal(chocoCmd, 'choco install blender -y --limit-output');
 });
 
+test('WinGet accepts valid package IDs containing plus signs', () => {
+  const notepadPlusPlus = { ...sampleApps[0], wingetId: 'Notepad++.Notepad++' };
+  assert.equal(
+    buildInstallCommand(notepadPlusPlus, {
+      manager: 'winget',
+      scope: 'user',
+      silent: true,
+      acceptAgreements: true,
+    }),
+    'winget install --id Notepad++.Notepad++ -e --scope user --silent --accept-package-agreements --accept-source-agreements'
+  );
+
+  const custom = validateCustomApp({
+    name: 'Notepad++',
+    publisher: 'Notepad++ Team',
+    category: 'Development',
+    summary: 'Open-source source code editor for Windows.',
+    wingetId: 'Notepad++.Notepad++',
+    license: 'GPL-3.0',
+    version: '8.7.5',
+    sizeMB: '6',
+    repoUrl: 'https://github.com/notepad-plus-plus/notepad-plus-plus',
+    portable: true,
+  });
+  assert.equal(custom.valid, true);
+  assert.deepEqual(custom.errors, {});
+});
+
 test('package manager IDs reject shell metacharacters before command generation', () => {
   const unsafe = { ...sampleApps[0], wingetId: 'Publisher.App & whoami' };
   assert.throws(() => buildInstallCommand(unsafe, {

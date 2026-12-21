@@ -56,16 +56,19 @@ export function QueueView({
 
   const totalSizeMB = useMemo(() => computeTotalSizeMB(queuedApps), [queuedApps]);
 
-  const scriptText = useMemo(
-    () =>
-      buildBatchScript(queuedApps, format, {
+  const scriptText = useMemo(() => {
+    try {
+      return buildBatchScript(queuedApps, format, {
         manager,
         scope,
         silent,
         acceptAgreements,
-      }),
-    [queuedApps, format, manager, scope, silent, acceptAgreements]
-  );
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'An invalid package ID was found.';
+      return `# Script not generated: ${reason}\n# Remove or correct the affected app's package ID, then try again.`;
+    }
+  }, [queuedApps, format, manager, scope, silent, acceptAgreements]);
 
   const handleCopy = async () => {
     try {
