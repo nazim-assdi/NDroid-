@@ -2,6 +2,8 @@
 
 N-Droid is a Windows software catalog and installer manager. It is delivered as an installable WebApp (PWA) and a Windows desktop application with an EXE installer.
 
+**Developer: NTech**
+
 ## Features
 
 - Curated Windows software catalog, categories, search, app details, and local bookmarks.
