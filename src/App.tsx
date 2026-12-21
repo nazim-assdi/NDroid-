@@ -15,6 +15,7 @@ import { useDownloadManager } from './hooks/useDownloadManager';
 import { useStoreState } from './hooks/useStoreState';
 import type { PresetBundle, StoreApp, UpdateInfo } from './types/store';
 import { parseGitLabProjectPath, parseRepoFromUrl, type OnlineRepoSummary } from './utils/releaseUtils';
+import { isValidPackageManagerId } from './utils/storeLogic';
 
 const REPOSITORY_UPDATE_STORAGE_KEY = 'ndroid_repository_updates_v1';
 const REPOSITORY_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -322,6 +323,54 @@ export default function App() {
     }
   }, [notify]);
 
+  const handleInstallApp = useCallback(
+    async (app: StoreApp, isUpdate = false, selectedManager = preferences.packageManager) => {
+      const packageId =
+        selectedManager === 'winget' ? app.wingetId :
+        selectedManager === 'scoop' ? app.scoopPkg || app.id :
+        app.chocoId || app.id;
+
+      if (window.ndroidNative && isValidPackageManagerId(selectedManager, packageId)) {
+        notify(`Installing ${app.name} with ${selectedManager}…`, 'info');
+        try {
+          const result = await window.ndroidNative.installApp({
+            manager: selectedManager,
+            packageId,
+            scope: preferences.installScope,
+            silent: preferences.silentInstall,
+            acceptAgreements: preferences.acceptAgreements,
+          });
+          if (result.ok) {
+            markAppVersionInstalled(app.id, app.version);
+            notify(`Installed ${app.name} using ${selectedManager}.`, 'success');
+            return;
+          }
+          notify(
+            `${selectedManager} could not install ${app.name}. Trying its published Windows installer instead…`,
+            'info'
+          );
+        } catch {
+          notify(
+            `${selectedManager} could not start. Trying the published Windows installer instead…`,
+            'info'
+          );
+        }
+      }
+
+      // Browser installs and missing package-manager IDs fall back to the verified release/official installer flow.
+      await installApp(app, isUpdate);
+    },
+    [
+      installApp,
+      markAppVersionInstalled,
+      notify,
+      preferences.acceptAgreements,
+      preferences.installScope,
+      preferences.packageManager,
+      preferences.silentInstall,
+    ]
+  );
+
   const handleUninstallApp = useCallback(async (app: StoreApp) => {
     const manager = preferences.packageManager;
     const packageId =
@@ -598,7 +647,7 @@ export default function App() {
                 onPinOnlineApp={handlePinOnlineApp}
                 onRemoveCustom={handleRemoveCustom}
                 onStartDownload={startDownload}
-                onInstallApp={(target, isUpdate) => void installApp(target, isUpdate)}
+                onInstallApp={handleInstallApp}
                 onPauseDownload={pauseDownload}
                 onResumeDownload={resumeDownload}
                 onCancelDownload={cancelDownload}
