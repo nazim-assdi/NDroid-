@@ -108,29 +108,31 @@ function safeScriptLabel(value: string): string {
   return value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/[^A-Za-z0-9 ._()\-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Application';
 }
 
-function assertPackageId(value: string, pattern: RegExp, manager: string): string {
-  const id = value.trim();
-  if (!pattern.test(id)) throw new Error(`Unsafe or invalid ${manager} package identifier.`);
-  return id;
+function packageIdOrEmpty(value: string | undefined | null, valid: (id: string) => boolean): string {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return id && valid(id) ? id : '';
 }
 
 export function buildInstallCommand(app: StoreApp, options: CommandOptions): string {
   const { manager, scope, silent, acceptAgreements } = options;
 
   if (manager === 'scoop') {
-    const pkg = assertPackageId(app.scoopPkg || app.id, SCOOP_ID_PATTERN, 'Scoop');
+    const pkg = packageIdOrEmpty(app.scoopPkg || app.id, (id) => isValidPackageManagerId('scoop', id));
+    if (!pkg) return '';
     const globalFlag = scope === 'machine' ? ' --global' : '';
     return `scoop install ${pkg}${globalFlag}`;
   }
 
   if (manager === 'choco') {
-    const pkg = assertPackageId(app.chocoId || app.id, CHOCO_ID_PATTERN, 'Chocolatey');
+    const pkg = packageIdOrEmpty(app.chocoId || app.id, (id) => isValidPackageManagerId('choco', id));
+    if (!pkg) return '';
     const yesFlag = acceptAgreements ? ' -y' : '';
     const silentFlag = silent ? ' --limit-output' : '';
     return `choco install ${pkg}${yesFlag}${silentFlag}`;
   }
 
-  const wingetId = assertPackageId(app.wingetId, WINGET_ID_PATTERN, 'WinGet');
+  const wingetId = packageIdOrEmpty(app.wingetId, (id) => isValidPackageManagerId('winget', id));
+  if (!wingetId) return '';
   const parts = ['winget', 'install', '--id', wingetId, '-e'];
   if (scope === 'user' || scope === 'machine') {
     parts.push('--scope', scope);
