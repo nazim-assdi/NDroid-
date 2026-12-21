@@ -435,7 +435,7 @@ async function fetchGitLabRelease(projectPath: string): Promise<GitHubReleaseInf
         }
       })();
       if (!url || !isAllowedDownloadUrl(url)) return null;
-      const candidateName = /\.(exe|msi|msix|zip|7z)$/i.test(linkName) ? linkName : fallbackName;
+      const candidateName = /\.(exe|msi|msix|appx|msixbundle|appxbundle|zip|7z)$/i.test(linkName) ? linkName : fallbackName;
       return classifyAsset({
         id: Number(link.id ?? idx + 1),
         name: candidateName,
@@ -1125,7 +1125,7 @@ export function createApp() {
             (() => {
               try {
                 const seg = new URL(installerUrl).pathname.split('/').pop();
-                return seg && /\.(exe|msi|msix|zip|7z)$/i.test(seg)
+                return seg && /\.(exe|msi|msix|appx|msixbundle|appxbundle|zip|7z)$/i.test(seg)
                   ? seg
                   : `${appName}-${fallbackVersion || 'setup'}-x64.exe`;
               } catch {
