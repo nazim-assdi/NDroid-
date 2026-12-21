@@ -7,8 +7,10 @@ import {
   filterAndSortApps,
   formatSizeMB,
   getRelatedApps,
+  isValidPackageManagerId,
   validateCustomApp,
 } from './storeLogic';
+import { INITIAL_APPS } from '../data/apps';
 import type { StoreApp } from '../types/store';
 
 const sampleApps: StoreApp[] = [
@@ -197,11 +199,25 @@ test('WinGet accepts valid package IDs containing plus signs', () => {
   assert.deepEqual(custom.errors, {});
 });
 
-test('package manager IDs reject shell metacharacters before command generation', () => {
+test('invalid package IDs are safely unavailable instead of throwing during render', () => {
   const unsafe = { ...sampleApps[0], wingetId: 'Publisher.App & whoami' };
-  assert.throws(() => buildInstallCommand(unsafe, {
+  assert.equal(buildInstallCommand(unsafe, {
     manager: 'winget', scope: 'user', silent: true, acceptAgreements: true,
-  }), /Unsafe or invalid WinGet/);
+  }), '');
+  assert.equal(isValidPackageManagerId('winget', 'Notepad++.Notepad++'), true);
+  assert.equal(isValidPackageManagerId('winget', 'Python.Python.3.12'), true);
+  assert.equal(isValidPackageManagerId('winget', 'Publisher.App & whoami'), false);
+  assert.equal(isValidPackageManagerId('winget', ''), false);
+
+  const partialScript = buildBatchScript([
+    sampleApps[0],
+    { ...sampleApps[1], wingetId: 'Publisher.App & whoami' },
+  ], 'ps1', {
+    manager: 'winget', scope: 'user', silent: true, acceptAgreements: true,
+  });
+  assert.ok(partialScript.includes('OBSProject.OBSStudio'));
+  assert.ok(partialScript.includes('Skipped VSCodium'));
+  assert.ok(!partialScript.includes('whoami'));
 
   const badScoop = validateCustomApp({
     name: 'Tool', publisher: 'Publisher', category: 'Utilities',
@@ -241,6 +257,13 @@ test('buildBatchScript outputs ps1, cmd, and oneliner formats', () => {
     acceptAgreements: false,
   });
   assert.equal(oneliner, 'scoop install obs-studio; scoop install vscodium');
+});
+
+test('all curated catalog apps expose a safe WinGet package identifier', () => {
+  const invalid = INITIAL_APPS
+    .filter((app) => !isValidPackageManagerId('winget', app.wingetId))
+    .map((app) => ({ name: app.name, id: app.wingetId }));
+  assert.deepEqual(invalid, []);
 });
 
 test('computeTotalSizeMB sums app sizes and getRelatedApps ranks shared tags/license', () => {
