@@ -41,10 +41,12 @@
     "sharp": "^0.35.6"
   },
   "description": "N-Droid open-source Windows software store and installer manager",
+  "author": "NTech",
   "main": "electron/main.cjs",
   "build": {
     "appId": "com.ntech.ndroid",
     "productName": "N-Droid",
+    "copyright": "Copyright © 2026 NTech",
     "directories": {
       "output": "release"
     },
