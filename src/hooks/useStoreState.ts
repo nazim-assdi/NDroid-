@@ -28,7 +28,6 @@ const DEFAULT_PREFERENCES: StorePreferences = {
   acceptAgreements: true,
   catalogView: 'grid',
   autoCheckUpdates: true,
-  apiBaseUrl: '',
 };
 
 const DEFAULT_STATE: PersistedState = {
