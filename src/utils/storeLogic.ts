@@ -155,15 +155,21 @@ export function buildBatchScript(
     return '# Select at least one application to generate an install script.';
   }
 
-  const commands = apps.map((app) => ({
+  const generated = apps.map((app) => ({
     name: app.name,
     version: app.version,
     cmd: buildInstallCommand(app, options),
   }));
+  const commands = generated.filter((entry) => Boolean(entry.cmd));
+  const skipped = generated.filter((entry) => !entry.cmd);
 
   if (format === 'oneliner') {
     const sep = options.manager === 'winget' ? ' && ' : '; ';
-    return commands.map((entry) => entry.cmd).join(sep);
+    const runnable = commands.map((entry) => entry.cmd).join(sep);
+    if (!runnable) return '# No selected app has a valid package ID for this package manager.';
+    return skipped.length
+      ? `# Skipped ${skipped.length} app(s) without a valid ${options.manager} package ID.\\n${runnable}`
+      : runnable;
   }
 
   if (format === 'cmd') {
@@ -173,6 +179,7 @@ export function buildBatchScript(
       `title N-Droid Batch Installer (${options.manager})`,
       `echo Installing ${commands.length} open-source app${commands.length === 1 ? '' : 's'} via ${options.manager}...`,
       'echo.',
+      ...skipped.map((entry) => `echo Skipped ${safeScriptLabel(entry.name)}: no valid ${options.manager} package ID.`),
     ];
     for (const [index, entry] of commands.entries()) {
       lines.push(`echo [${index + 1}/${commands.length}] ${safeScriptLabel(entry.name)} (${safeScriptLabel(entry.version)})`);
@@ -188,6 +195,7 @@ export function buildBatchScript(
     '# N-Droid Open-Source Windows Batch Installer',
     `# Package manager: ${options.manager} | Scope: ${options.scope} | Packages: ${commands.length}`,
     '$ErrorActionPreference = "Continue"',
+    ...skipped.map((entry) => `# Skipped ${safeScriptLabel(entry.name)}: no valid ${options.manager} package ID.`),
     '',
   ];
 
@@ -208,6 +216,11 @@ export function buildBatchScript(
     );
     lines.push(entry.cmd);
     lines.push(`if ($LASTEXITCODE -ne 0) { $failed += "${safeScriptLabel(entry.name)}" }`);
+    lines.push('');
+  }
+
+  if (skipped.length > 0) {
+    lines.push(`Write-Host "Skipped ${skipped.length} app(s) without valid ${options.manager} package IDs." -ForegroundColor Yellow`);
     lines.push('');
   }
 
